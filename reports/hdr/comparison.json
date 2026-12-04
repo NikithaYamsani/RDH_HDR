@@ -1,0 +1,54 @@
+{
+  "HALF": {
+    "bitcast": {
+      "exact_recovery_percentage": 100.0,
+      "failure_count": 0,
+      "bytes_per_sample": 2,
+      "median_conversion_restoration_seconds": 3.6e-05,
+      "consecutive_non_nan_pair_monotonic_fraction": null
+    },
+    "ordered_mapping": {
+      "exact_recovery_percentage": 100.0,
+      "failure_count": 0,
+      "bytes_per_sample": 2,
+      "median_conversion_restoration_seconds": 0.0006063,
+      "consecutive_non_nan_pair_monotonic_fraction": 0.9999842492400258
+    },
+    "decomposition": {
+      "exact_recovery_percentage": 100.0,
+      "failure_count": 0,
+      "bytes_per_sample": 2,
+      "median_conversion_restoration_seconds": 0.0030885,
+      "consecutive_non_nan_pair_monotonic_fraction": null
+    }
+  },
+  "FLOAT": {
+    "bitcast": {
+      "exact_recovery_percentage": 100.0,
+      "failure_count": 0,
+      "bytes_per_sample": 4,
+      "median_conversion_restoration_seconds": 1.92e-05,
+      "consecutive_non_nan_pair_monotonic_fraction": null
+    },
+    "ordered_mapping": {
+      "exact_recovery_percentage": 100.0,
+      "failure_count": 0,
+      "bytes_per_sample": 4,
+      "median_conversion_restoration_seconds": 0.0001616,
+      "consecutive_non_nan_pair_monotonic_fraction": 0.9999201022690956
+    },
+    "decomposition": {
+      "exact_recovery_percentage": 100.0,
+      "failure_count": 0,
+      "bytes_per_sample": 4,
+      "median_conversion_restoration_seconds": 0.0002601,
+      "consecutive_non_nan_pair_monotonic_fraction": null
+    }
+  },
+  "explanation": {
+    "bitcast": "Bitcast is exact but not numerically monotonic across the sign boundary.",
+    "ordered_mapping": "Ordered mapping is exact and monotonic for non-NaN values, but integer spacing is uneven across exponent boundaries.",
+    "decomposition": "Decomposition is exact only when all fields are retained.",
+    "cnn_suitability": "These representations are reversible data-format preparations. The existing CNN predictor has not been modified or validated for HDR."
+  }
+}

@@ -1,0 +1,10 @@
+carrier_dtype,channel,embedding_time_seconds,exact_image_recovery_percentage,exact_message_recovery_percentage,extraction_time_seconds,header_size,height,image,location_map_size,original_dtype,overflow_count,payload_capacity,payload_size,status,underflow_count,width
+uint16,B,5.8520888,100.0,100.0,2.6989439,1890,1752,LuxoDoubleChecker.exr,1780,float16,0,2723764,1000,success,0,3115
+uint16,G,5.6054498,100.0,100.0,2.9170898,1890,1752,LuxoDoubleChecker.exr,1780,float16,0,2723764,1000,success,0,3115
+uint16,R,7.4972905,100.0,100.0,6.3262157,1890,1752,LuxoDoubleChecker.exr,1780,float16,0,2723764,1000,success,0,3115
+uint16,B,49.246877,100.0,100.0,17.9491225,2803,2409,NiagaraFalls.exr,2688,float16,1,5150816,1000,success,1,4282
+uint16,G,41.6276525,100.0,100.0,18.8147198,2075,2409,NiagaraFalls.exr,1960,float16,0,5150864,1000,success,0,4282
+uint16,R,38.7302879,100.0,100.0,17.4456017,2075,2409,NiagaraFalls.exr,1960,float16,0,5150864,1000,success,0,4282
+uint16,B,24.6789848,100.0,100.0,5.6407404,2447,2353,PeckLake.exr,2332,float16,0,4914625,1000,success,1,4183
+uint16,G,13.1167624,100.0,100.0,5.5916121,2067,2353,PeckLake.exr,1952,float16,0,4914650,1000,success,0,4183
+uint16,R,12.0772929,100.0,100.0,5.7979747,2067,2353,PeckLake.exr,1952,float16,0,4914650,1000,success,0,4183

@@ -1,0 +1,7 @@
+dtype,method,exact_recovery_percentage,failure_count,bytes_per_sample,median_conversion_restoration_seconds,consecutive_non_nan_pair_monotonic_fraction
+HALF,bitcast,100.0,0,2,3.6e-05,
+HALF,ordered_mapping,100.0,0,2,0.0006063,0.9999842492400258
+HALF,decomposition,100.0,0,2,0.0030885,
+FLOAT,bitcast,100.0,0,4,1.92e-05,
+FLOAT,ordered_mapping,100.0,0,4,0.0001616,0.9999201022690956
+FLOAT,decomposition,100.0,0,4,0.0002601,
