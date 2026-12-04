@@ -1,0 +1,4 @@
+name,pixel_type,bit_depth,x_subsampling,y_subsampling,min,max,mean,stddev,nan_count,pos_infinity_count,neg_infinity_count,negative_finite_count,positive_zero_count,negative_zero_count
+B,HALF,16,1,1,-0.048797607421875,6.98828125,1.6254759070863447,1.2778954719415476,0,0,0,59948,0,0
+G,HALF,16,1,1,-0.00618743896484375,7.05859375,1.4565486031198651,1.1220549787730294,0,0,0,21,0,0
+R,HALF,16,1,1,-0.0112152099609375,6.77734375,1.199577697971309,1.031313443302883,0,0,0,127,0,0

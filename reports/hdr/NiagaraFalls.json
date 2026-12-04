@@ -1,0 +1,58 @@
+{
+  "path": "datasets\\hdr\\NiagaraFalls.exr",
+  "width": 4282,
+  "height": 2409,
+  "channels": [
+    {
+      "name": "B",
+      "pixel_type": "HALF",
+      "bit_depth": 16,
+      "x_subsampling": 1,
+      "y_subsampling": 1,
+      "min": -0.048797607421875,
+      "max": 6.98828125,
+      "mean": 1.6254759070863447,
+      "stddev": 1.2778954719415476,
+      "nan_count": 0,
+      "pos_infinity_count": 0,
+      "neg_infinity_count": 0,
+      "negative_finite_count": 59948,
+      "positive_zero_count": 0,
+      "negative_zero_count": 0
+    },
+    {
+      "name": "G",
+      "pixel_type": "HALF",
+      "bit_depth": 16,
+      "x_subsampling": 1,
+      "y_subsampling": 1,
+      "min": -0.00618743896484375,
+      "max": 7.05859375,
+      "mean": 1.4565486031198651,
+      "stddev": 1.1220549787730294,
+      "nan_count": 0,
+      "pos_infinity_count": 0,
+      "neg_infinity_count": 0,
+      "negative_finite_count": 21,
+      "positive_zero_count": 0,
+      "negative_zero_count": 0
+    },
+    {
+      "name": "R",
+      "pixel_type": "HALF",
+      "bit_depth": 16,
+      "x_subsampling": 1,
+      "y_subsampling": 1,
+      "min": -0.0112152099609375,
+      "max": 6.77734375,
+      "mean": 1.199577697971309,
+      "stddev": 1.031313443302883,
+      "nan_count": 0,
+      "pos_infinity_count": 0,
+      "neg_infinity_count": 0,
+      "negative_finite_count": 127,
+      "positive_zero_count": 0,
+      "negative_zero_count": 0
+    }
+  ]
+}
