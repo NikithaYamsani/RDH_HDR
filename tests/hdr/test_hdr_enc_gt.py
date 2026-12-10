@@ -280,3 +280,8 @@ def test_enc_location_map_uses_enc_order_for_niagara_falls_b():
     assert np.all(metadata.location_map[ordered_boundary] == 1)
     assert np.array_equal(restored, carrier)
     assert np.array_equal(extracted, payload)
+def test_enc_gt_rejects_payload_larger_than_capacity():
+    carrier = np.full((64, 64), 30000, dtype=np.uint16)
+    payload = np.ones(10_000, dtype=np.uint8)
+    with pytest.raises(HdrCapacityError):
+        embed_uint16(carrier, payload, method="enc_gt")
