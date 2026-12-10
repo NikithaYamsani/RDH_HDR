@@ -262,11 +262,13 @@ def _build_ordered_plan(
 def _threshold_cost(
     errors: np.ndarray,
     boundary_map: np.ndarray,
+    embedding_indices: np.ndarray,
     last_index: int,
     threshold_negative: int,
     threshold_positive: int,
 ) -> float:
-    valid_errors = errors[:last_index + 1][boundary_map[:last_index + 1] == 0]
+    processed_indices = embedding_indices[embedding_indices <= last_index]
+    valid_errors = errors[processed_indices[boundary_map[processed_indices] == 0]]
     histogram = np.bincount(
         valid_errors + MAX_UINT16,
         minlength=2 * MAX_UINT16 + 1,
@@ -327,6 +329,7 @@ def _embed_ordered_uint16(
             if plan is not None:
                 cost = _threshold_cost(
                     plan["errors"], plan["boundary_map"],
+                    plan["embedding_indices"],
                     int(plan["selected_order_indices"][-1]),
                     negative, positive,
                 )
@@ -362,6 +365,7 @@ def _embed_ordered_uint16(
                     if plan is not None:
                         cost = _threshold_cost(
                             plan["errors"], plan["boundary_map"],
+                            plan["embedding_indices"],
                             int(plan["selected_order_indices"][-1]),
                             negative, positive,
                         )
@@ -430,7 +434,12 @@ def _embed_ordered_uint16(
         center = selected_plan["center"]
         shifted = selected_plan["shifted"]
         active = selected_plan["active_map"]
-        transform_indices = np.flatnonzero((active == 0) & ~center[embedding_indices])
+        stop_order_index = int(selected_order_indices[-1])
+        transform_indices = np.flatnonzero(
+            (active == 0)
+            & ~center[embedding_indices]
+            & (embedding_indices <= stop_order_index)
+        )
         transform_order_indices = embedding_indices[transform_indices]
         transform_rows, transform_cols = ordered_coordinates[transform_order_indices].T
         watermarked[transform_rows, transform_cols] = shifted[transform_order_indices].astype(np.uint16)

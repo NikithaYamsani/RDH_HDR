@@ -190,10 +190,20 @@ def _extract_extended_uint16(
                 "Extended location map does not identify the expected expanded samples"
             )
         selected = eligible_center[:sequence_size]
+        stop_index = int(selected[-1])
         selected_rows, selected_cols = data_coordinates[selected].T
         restored_values = predicted_values[selected] + differences[selected] // 2
-        low = (active_map == 0) & (differences < 2 * threshold_negative)
-        high = (active_map == 0) & (differences > 2 * threshold_positive + 1)
+        within_sequence_prefix = np.arange(active_map.size) <= stop_index
+        low = (
+            (active_map == 0)
+            & within_sequence_prefix
+            & (differences < 2 * threshold_negative)
+        )
+        high = (
+            (active_map == 0)
+            & within_sequence_prefix
+            & (differences > 2 * threshold_positive + 1)
+        )
         low_indices = np.flatnonzero(low)
         high_indices = np.flatnonzero(high)
         low_rows, low_cols = data_coordinates[low_indices].T
