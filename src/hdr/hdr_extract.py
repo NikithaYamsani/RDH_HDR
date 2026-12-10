@@ -4,11 +4,21 @@ from dataclasses import dataclass
 from functools import lru_cache
 import importlib.util
 from pathlib import Path
+import zlib
 
 import numpy as np
 
-from .integer_predictor import embeddable_coordinates, predict_four_orthogonal
-from .hdr_embed import MAX_UINT16
+from .integer_predictor import (
+    embeddable_coordinates,
+    enc_order,
+    predict_four_orthogonal,
+)
+from .hdr_embed import (
+    MAX_UINT16,
+    _EXTENDED_HEADER_BITS,
+    _EXTENDED_HEADER_MAGIC,
+    _METHOD_IDS,
+)
 
 
 class HdrHeaderError(ValueError):
@@ -20,6 +30,10 @@ class HdrExtractMetadata:
     payload_size: int
     location_map_size: int
     header_size: int
+    method: str = "baseline"
+    threshold_negative: int = 0
+    threshold_positive: int = 0
+    ordering_mode: str = "raster"
 
 
 def _bits_to_int(bits: list[int]) -> int:
@@ -51,6 +65,182 @@ def range_decode(bits: list[int], counts: list[int], length: int) -> list[int]:
     return [int(bit) for bit in decoded]
 
 
+def _decompress_ordered_location_map(
+    bits: list[int],
+    counts: list[int],
+    length: int,
+) -> np.ndarray:
+    if sum(counts) != length:
+        raise HdrHeaderError("Location-map counts do not match ordered region")
+    packed_bits = np.packbits(np.asarray(bits, dtype=np.uint8), bitorder="big")
+    try:
+        packed_map = zlib.decompress(packed_bits.tobytes())
+    except zlib.error as exc:
+        raise HdrHeaderError("Unable to decode ordered location map") from exc
+    decoded = np.unpackbits(
+        np.frombuffer(packed_map, dtype=np.uint8), bitorder="big"
+    )
+    if decoded.size < length:
+        raise HdrHeaderError("Decoded ordered location map is truncated")
+    active_map = decoded[:length].astype(np.uint8, copy=False)
+    if int(np.count_nonzero(active_map)) != counts[1]:
+        raise HdrHeaderError("Ordered location-map counts are inconsistent")
+    return active_map
+
+
+def _extract_extended_uint16(
+    watermarked: np.ndarray,
+    coordinates: np.ndarray,
+    mn: int,
+    extension: list[int],
+    parity: int,
+) -> tuple[np.ndarray, np.ndarray, HdrExtractMetadata]:
+    pointer = 64
+    method_id = _bits_to_int(extension[pointer:pointer + 2])
+    pointer += 2
+    threshold_negative = -_bits_to_int(extension[pointer:pointer + 8])
+    pointer += 8
+    threshold_positive = _bits_to_int(extension[pointer:pointer + 8])
+    method = {value: key for key, value in _METHOD_IDS.items()}.get(method_id)
+    if method not in ("enc", "enc_gt"):
+        raise HdrHeaderError("Unsupported ordered embedding method")
+
+    fixed_header_size = 5 * mn + _EXTENDED_HEADER_BITS
+    if fixed_header_size > len(coordinates):
+        raise HdrHeaderError("Extended header size exceeds parity region")
+    rows, cols = coordinates.T
+    fixed_start = len(coordinates) - fixed_header_size
+    fixed_header = (
+        watermarked[rows[fixed_start:fixed_start + 5 * mn],
+                    cols[fixed_start:fixed_start + 5 * mn]] & 1
+    ).tolist()
+    pointer = 0
+    encoded_location_size = _bits_to_int(fixed_header[pointer:pointer + mn])
+    pointer += mn
+    payload_size = _bits_to_int(fixed_header[pointer:pointer + mn])
+    pointer += mn
+    encoded_header_size = _bits_to_int(fixed_header[pointer:pointer + mn])
+    pointer += mn
+    number1 = _bits_to_int(fixed_header[pointer:pointer + mn])
+    pointer += mn
+    number0 = _bits_to_int(fixed_header[pointer:pointer + mn])
+
+    total_header_size = fixed_header_size + encoded_location_size
+    if encoded_header_size != total_header_size:
+        raise HdrHeaderError("Decoded extended header size is inconsistent")
+    if total_header_size > len(coordinates):
+        raise HdrHeaderError("Extended header exceeds parity region")
+
+    tail_coordinates = coordinates[-total_header_size:]
+    location_start = len(coordinates) - total_header_size
+    location_rows, location_cols = coordinates[
+        location_start:location_start + encoded_location_size
+    ].T
+    location_bits = (
+        watermarked[location_rows, location_cols] & np.uint16(1)
+    ).tolist()
+    order = enc_order(watermarked, coordinates)
+    inverse_order = np.empty(order.size, dtype=np.int64)
+    inverse_order[order] = np.arange(order.size, dtype=np.int64)
+    raster_header_indices = np.arange(
+        order.size - total_header_size, order.size
+    )
+    header_order_indices = inverse_order[raster_header_indices]
+    header_mask = np.zeros(order.size, dtype=bool)
+    header_mask[header_order_indices] = True
+    embedding_order_indices = np.flatnonzero(~header_mask)
+    if number0 + number1 != embedding_order_indices.size:
+        raise HdrHeaderError("Location-map counts do not match parity region")
+    active_map = _decompress_ordered_location_map(
+        location_bits,
+        [number0, number1],
+        int(embedding_order_indices.size),
+    )
+
+    ordered_coordinates = coordinates[order]
+    data_coordinates = ordered_coordinates[embedding_order_indices]
+    predictions = predict_four_orthogonal(watermarked)
+    data_rows, data_cols = data_coordinates.T
+    marked_values = watermarked[data_rows, data_cols].astype(np.int64)
+    predicted_values = predictions[data_rows, data_cols].astype(np.int64)
+    differences = marked_values - predicted_values
+    restored = np.array(watermarked, dtype=np.uint16, copy=True)
+    sequence_size = total_header_size + payload_size
+
+    if method == "enc":
+        eligible = np.flatnonzero(active_map == 0)
+        if eligible.size < sequence_size:
+            raise HdrHeaderError("Extracted sequence is shorter than header and payload")
+        selected = eligible[:sequence_size]
+        selected_rows, selected_cols = data_coordinates[selected].T
+        selected_differences = differences[selected]
+        restored_values = predicted_values[selected] + selected_differences // 2
+        if np.any(restored_values < 0) or np.any(restored_values > MAX_UINT16):
+            raise HdrHeaderError("Invalid restored uint16 value")
+        restored[selected_rows, selected_cols] = restored_values.astype(np.uint16)
+        extracted = (selected_differences & 1).astype(np.uint8)
+    else:
+        center = (
+            (differences >= 2 * threshold_negative)
+            & (differences <= 2 * threshold_positive + 1)
+        )
+        eligible_center = np.flatnonzero((active_map == 0) & center)
+        if eligible_center.size < sequence_size:
+            raise HdrHeaderError(
+                "Extended location map does not identify the expected expanded samples"
+            )
+        selected = eligible_center[:sequence_size]
+        stop_index = int(selected[-1])
+        selected_rows, selected_cols = data_coordinates[selected].T
+        restored_values = predicted_values[selected] + differences[selected] // 2
+        within_sequence_prefix = np.arange(active_map.size) <= stop_index
+        low = (
+            (active_map == 0)
+            & within_sequence_prefix
+            & (differences < 2 * threshold_negative)
+        )
+        high = (
+            (active_map == 0)
+            & within_sequence_prefix
+            & (differences > 2 * threshold_positive + 1)
+        )
+        low_indices = np.flatnonzero(low)
+        high_indices = np.flatnonzero(high)
+        low_rows, low_cols = data_coordinates[low_indices].T
+        high_rows, high_cols = data_coordinates[high_indices].T
+        low_restored = marked_values[low_indices] - threshold_negative
+        high_restored = marked_values[high_indices] - threshold_positive - 1
+        if (
+            np.any(restored_values < 0)
+            or np.any(restored_values > MAX_UINT16)
+            or np.any(low_restored < 0)
+            or np.any(low_restored > MAX_UINT16)
+            or np.any(high_restored < 0)
+            or np.any(high_restored > MAX_UINT16)
+        ):
+            raise HdrHeaderError("Invalid restored uint16 value")
+        restored[selected_rows, selected_cols] = restored_values.astype(np.uint16)
+        restored[low_rows, low_cols] = low_restored.astype(np.uint16)
+        restored[high_rows, high_cols] = high_restored.astype(np.uint16)
+        extracted = (differences[selected] & 1).astype(np.uint8)
+
+    tail_rows, tail_cols = tail_coordinates.T
+    restored[tail_rows, tail_cols] = (
+        (restored[tail_rows, tail_cols] & np.uint16(0xFFFE))
+        | extracted[:total_header_size]
+    )
+    extracted_payload = extracted[total_header_size:].astype(np.uint8, copy=False)
+    return restored, extracted_payload, HdrExtractMetadata(
+        payload_size=int(extracted_payload.size),
+        location_map_size=encoded_location_size,
+        header_size=total_header_size,
+        method=method,
+        threshold_negative=threshold_negative,
+        threshold_positive=threshold_positive,
+        ordering_mode="enc",
+    )
+
+
 def extract_uint16(
     watermarked: np.ndarray,
     parity: int = 0,
@@ -69,6 +259,16 @@ def extract_uint16(
         raise HdrHeaderError("No embeddable pixels with the selected parity")
 
     mn = max(1, int(np.ceil(np.log2(len(coordinates) + 1))))
+    extension_coordinates = coordinates[-_EXTENDED_HEADER_BITS:]
+    extension_rows, extension_cols = extension_coordinates.T
+    extension = (
+        watermarked[extension_rows, extension_cols] & np.uint16(1)
+    ).tolist()
+    if _bits_to_int(extension[:64]) == _EXTENDED_HEADER_MAGIC:
+        return _extract_extended_uint16(
+            watermarked, coordinates, mn, extension, parity
+        )
+
     fixed_header_size = 5 * mn
     if fixed_header_size > len(coordinates):
         raise HdrHeaderError("Header size exceeds parity region")
