@@ -18,7 +18,10 @@ from src.hdr.decompose import decompose, reconstruct
 from src.hdr.ordered_map import inverse_map_bits, map_bits
 
 
-def test_real_exr_loading_and_multiple_dimensions():
+def test_real_exr_loading_and_multiple_dimensions(tmp_path, monkeypatch):
+    import experiments.hdr_representation.run_experiment as experiment
+
+    monkeypatch.setattr(experiment, "REPORT_DIR", tmp_path / "reports" / "hdr")
     report = run()
     assert len(report["images"]) == 3
     assert {image["filename"] for image in report["images"]} == {
@@ -91,10 +94,13 @@ def test_ordered_mapping_nan_signed_zero_subnormal_and_boundaries():
     assert no_nan["positive_zero_count"] == 1
 
 
-def test_report_generation(tmp_path):
+def test_report_generation(tmp_path, monkeypatch):
+    import experiments.hdr_representation.run_experiment as experiment
+
+    monkeypatch.setattr(experiment, "REPORT_DIR", tmp_path / "reports" / "hdr")
     run()
-    json_path = Path("reports/hdr/real_image_representation.json")
-    csv_path = Path("reports/hdr/real_image_representation.csv")
+    json_path = tmp_path / "reports" / "hdr" / "real_image_representation.json"
+    csv_path = tmp_path / "reports" / "hdr" / "real_image_representation.csv"
     assert json_path.is_file()
     assert csv_path.is_file()
     report = json.loads(json_path.read_text(encoding="utf-8"))

@@ -24,10 +24,12 @@ def predict_four_orthogonal(carrier: np.ndarray) -> np.ndarray:
 def embeddable_coordinates(shape: tuple[int, int], parity: int) -> list[tuple[int, int]]:
     height, width = shape
     if height < 3 or width < 3:
-        return []
-    return [
-        (row, col)
-        for row in range(1, height - 1)
-        for col in range(1, width - 1)
-        if (row + col) % 2 == parity
-    ]
+        return np.empty((0, 2), dtype=np.int32)
+    rows = np.arange(1, height - 1, dtype=np.int32)
+    cols = np.arange(1, width - 1, dtype=np.int32)
+    parity_mask = ((rows[:, None] + cols[None, :]) & 1) == parity
+    row_indices, col_indices = np.nonzero(parity_mask)
+    coordinates = np.empty((row_indices.size, 2), dtype=np.int32)
+    coordinates[:, 0] = row_indices + 1
+    coordinates[:, 1] = col_indices + 1
+    return coordinates
