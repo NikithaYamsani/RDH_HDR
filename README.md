@@ -4,7 +4,7 @@ This repository reproduces CNN-prediction-based reversible data hiding (RDH) in 
 
 It started from the official code of Hu and Xiang (CNNP, 2021), which only computed PSNR and had no decoder. It was ported from MATLAB to Python, extended with OCNNP (Luo et al., 2024), and then extended with the contributions below.
 
-**Scope:** 8-bit grayscale images, 512x512. HDR RGB support and confidence-from-network embedding are **future work, not implemented**.
+**Scope:** (1) 8-bit grayscale pipeline (CNNP/OCNNP, decoder, ENC, GT/AT) and (2) an HDR pipeline for HALF EXR channels using an ordered uint16 carrier, a four-neighbour predictor, and baseline / enc / enc_gt methods with exact recovery. HDR processing is per channel and uses one parity pass. CNN prediction on HDR, RGB inter-channel prediction, and network-confidence embedding are not implemented.
 
 ## What is in this repository
 
@@ -17,6 +17,7 @@ It started from the official code of Hu and Xiang (CNNP, 2021), which only compu
 | ENC: a complexity order the decoder can recompute | `code/run_final.py`, `code/rdh_ace.py` | New |
 | Distortion-based threshold search (GT: global thresholds, AT: three confidence classes) | `code/rdh_ace.py` | New |
 | Experiment scripts, logs, raw results | `code/`, `logs/`, `results/` | New |
+| HALF EXR RDH: ordered uint16 carrier, 4-neighbour predictor, baseline / enc / enc_gt | `src/hdr/`, `experiments/hdr_embedding/`, `tests/hdr/` | Implemented; exact recovery is asserted per channel |
 
 ## Findings
 
@@ -77,9 +78,24 @@ python code/run_ace.py Lena,Barbara,Peppers,Yacht results_ace.json 1,3
 ```
 Each embedding takes roughly 10 to 40 seconds on a CPU. The other `run_*.py` scripts produced the other files in `results/`; their output files are named after the script.
 
+## HDR experiments
+
+All HDR experiments operate per HALF EXR channel with one parity pass. Run them from the repository root:
+
+```powershell
+python -m pytest -q tests/hdr
+python -m experiments.hdr_embedding.run_real_exr
+python -c 'from pathlib import Path; from experiments.hdr_embedding.run_compare import run_compare; run_compare(report_dir=Path("reports/hdr/compare_methods_enc_gt_fixed"))'
+```
+
+The profiled real-EXR run writes `embedding_real_profiled.json` and `embedding_real_profiled.csv` under `reports/hdr/`. The three-method comparison writes `compare_methods.json` and `compare_methods.csv` in `reports/hdr/compare_methods_enc_gt_fixed/`.
+
 ## Limitations
 
-- Grayscale 8-bit images only. HDR support (reversible float handling, per-channel prediction) and confidence taken from the network are not implemented.
+- The 8-bit pipeline covers 512x512 grayscale images. The HDR pipeline covers HALF EXR channels only: ordered uint16 conversion, per-channel four-neighbour prediction, and one parity pass.
+- CNN prediction on HDR values is not implemented.
+- RGB inter-channel prediction and network-confidence embedding are not implemented.
+- The existing CNN is used only by the 8-bit grayscale pipeline and was not reused or retrained for HDR.
 - The CNN predictor uses the pretrained CNNP weights and was not retrained.
 - Nine of the 13 test images come from scikit-image and scikit-learn sample sets, which are not a standard RDH benchmark.
 - The PSNR gain is measured against CNNP; we did not compare with other RDH families.
@@ -89,4 +105,4 @@ Each embedding takes roughly 10 to 40 seconds on a CPU. The other `run_*.py` scr
 - R. Hu and S. Xiang, "CNN Prediction Based Reversible Data Hiding," IEEE Signal Processing Letters, vol. 28, pp. 464-468, 2021. doi: 10.1109/LSP.2021.3059202
 - Y. Luo et al., “Reversible data hiding based on optimized CNN predictor and prediction error expansion with lower surround background complexity,” Comput. Electr. Eng., vol. 119, 2024.
 
-The CNNP network, weights and original MATLAB files are from Hu and Xiang's public release.
+The CNNP network, weights and original MATLAB files are from Hu and Xiang's public release. We credit Hu and Xiang for the original CNNP code.
