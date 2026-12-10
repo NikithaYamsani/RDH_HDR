@@ -90,15 +90,45 @@ python -c 'from pathlib import Path; from experiments.hdr_embedding.run_compare 
 
 The profiled real-EXR run writes `embedding_real_profiled.json` and `embedding_real_profiled.csv` under `reports/hdr/`. The three-method comparison writes `compare_methods.json` and `compare_methods.csv` in `reports/hdr/compare_methods_enc_gt_fixed/`.
 
-## Limitations
+## HDR extension (16-bit RGB, EXR)
 
-- The 8-bit pipeline covers 512x512 grayscale images. The HDR pipeline covers HALF EXR channels only: ordered uint16 conversion, per-channel four-neighbour prediction, and one parity pass.
-- CNN prediction on HDR values is not implemented.
-- RGB inter-channel prediction and network-confidence embedding are not implemented.
-- The existing CNN is used only by the 8-bit grayscale pipeline and was not reused or retrained for HDR.
-- The CNN predictor uses the pretrained CNNP weights and was not retrained.
-- Nine of the 13 test images come from scikit-image and scikit-learn sample sets, which are not a standard RDH benchmark.
-- The PSNR gain is measured against CNNP; we did not compare with other RDH families.
+This branch of work extends the CNNP reversible data hiding code to HDR images. Each EXR channel is mapped to uint16 and processed independently. Embedding is lossless: the original image and the hidden message are both recovered exactly.
+
+### Methods
+
+| Method | What it does |
+|---|---|
+| `baseline` | Prediction-error expansion in raster order |
+| `enc` | Same expansion, but pixels are visited from smoothest to most complex (ENC ordering) |
+| `enc_gt` | ENC ordering plus gain thresholds (Tn, Tp). Pixels outside the thresholds are shifted, not expanded. Embedding and extraction stop at the last pixel that carries a bit. |
+
+`enc_gt` gives the best quality at a given payload, but its capacity is much lower than `enc`.
+
+### Code layout
+
+- `src/hdr/hdr_embed.py`, `src/hdr/hdr_extract.py`: embedding and extraction
+- `src/hdr/integer_predictor.py`: predictor, ENC complexity and ordering
+- `tests/hdr/`: tests
+- `experiments/hdr_embedding/run_compare.py`: comparison across methods
+- `reports/hdr/`: saved comparison results
+
+### Run the tests
+
+```
+python -m pytest -q tests/hdr
+```
+
+### Run the comparison
+
+Write to a new folder so existing reports are not overwritten:
+
+```
+python -c "from pathlib import Path; from experiments.hdr_embedding.run_compare import run_compare; run_compare(report_dir=Path(r'reports/hdr/compare_methods_new'))"
+```
+
+### Results (LuxoDoubleChecker, NiagaraFalls, PeckLake; payloads 10k, 100k, 500k bits)
+
+See `reports/hdr/compare_methods_enc_gt_fixed/compare_methods.csv`. Exact image and message recovery held on all 81 runs.
 
 ## References
 
