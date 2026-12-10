@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Iterable
 
-import numpy as np
 import importlib.util
 from pathlib import Path
+
+import numpy as np
 
 from .integer_predictor import embeddable_coordinates, predict_four_orthogonal
 
@@ -54,6 +56,7 @@ def _int_to_bits(value: int, width: int) -> list[int]:
     return [int(bit) for bit in format(value, f"0{width}b")]
 
 
+@lru_cache(maxsize=1)
 def _load_location_codec():
     path = Path(__file__).resolve().parents[2] / "code" / "rdh_fixed.py"
     spec = importlib.util.spec_from_file_location("hdr_existing_rdh_fixed", path)
@@ -86,7 +89,7 @@ def embed_uint16(
     watermarked = np.array(carrier, dtype=np.uint16, copy=True)
     prediction = predict_four_orthogonal(original)
     coordinates = embeddable_coordinates(original.shape, parity)
-    if not coordinates:
+    if coordinates.size == 0:
         raise HdrCapacityError("No embeddable pixels with the selected chessboard parity")
 
     mn = max(1, int(np.ceil(np.log2(len(coordinates) + 1))))
@@ -94,15 +97,17 @@ def embed_uint16(
     overflow_count = 0
     underflow_count = 0
 
-    for index, (row, col) in enumerate(coordinates):
-        x = int(original[row, col])
-        xp = int(prediction[row, col])
-        y0 = xp + 2 * (x - xp)
-        y1 = y0 + 1
-        if y0 < 0 or y0 > MAX_UINT16 or y1 < 0 or y1 > MAX_UINT16:
-            location_map[index] = 1
-            underflow_count += int(y0 < 0 or y1 < 0)
-            overflow_count += int(y0 > MAX_UINT16 or y1 > MAX_UINT16)
+    rows, cols = coordinates.T
+    values = original[rows, cols].astype(np.int64)
+    predictions = prediction[rows, cols].astype(np.int64)
+    errors = values - predictions
+    expanded_zero = predictions + 2 * errors
+    expanded_one = expanded_zero + 1
+    underflow_mask = (expanded_zero < 0) | (expanded_one < 0)
+    overflow_mask = (expanded_zero > MAX_UINT16) | (expanded_one > MAX_UINT16)
+    location_map = (underflow_mask | overflow_mask).astype(np.uint8)
+    underflow_count = int(np.count_nonzero(underflow_mask))
+    overflow_count = int(np.count_nonzero(overflow_mask))
 
     def location_header(active_map: np.ndarray) -> tuple[list[int], int, int]:
         full = np.asarray(active_map, dtype=np.int64)
@@ -118,24 +123,25 @@ def embed_uint16(
     if n_extract > len(coordinates):
         raise HdrCapacityError("Header exceeds the available parity region")
     active_map = location_map.copy()
-    for tail_index in range(len(coordinates) - n_extract, len(coordinates)):
-        active_map[tail_index] = 1
+    active_map[-n_extract:] = 1
     map_bits, number0, number1 = location_header(active_map)
     n_extract = fixed_header_size + len(map_bits)
     if n_extract > len(coordinates):
         raise HdrCapacityError("Header exceeds the available parity region")
 
     tail_start = len(coordinates) - n_extract
-    capacity = int(np.count_nonzero(active_map == 0))
+    eligible_indices = np.flatnonzero(active_map[:tail_start] == 0)
+    capacity = max(0, int(eligible_indices.size) - n_extract)
     sequence_size = n_extract + payload_size
-    if capacity < sequence_size:
+    if eligible_indices.size < sequence_size:
         raise HdrCapacityError(
             f"Insufficient capacity: need {sequence_size} embeddable/header bits, "
-            f"but only {capacity} are available"
+            f"but only {eligible_indices.size} are available"
         )
 
     tail_coordinates = coordinates[tail_start:]
-    original_tail_lsbs = [int(original[row, col]) & 1 for row, col in tail_coordinates]
+    tail_rows, tail_cols = tail_coordinates.T
+    original_tail_lsbs = (original[tail_rows, tail_cols] & np.uint16(1)).astype(np.uint8)
 
     fixed_header = (
         _int_to_bits(len(map_bits), mn)
@@ -148,35 +154,27 @@ def embed_uint16(
     if len(header) != n_extract:
         raise RuntimeError("Internal header size mismatch")
 
-    for index, (row, col) in enumerate(tail_coordinates):
-        value = int(original[row, col])
-        watermarked[row, col] = value - (value & 1) + header[index]
+    watermarked[tail_rows, tail_cols] = (
+        (original[tail_rows, tail_cols] & np.uint16(0xFFFE))
+        | np.asarray(header, dtype=np.uint16)
+    )
 
-    sequence = original_tail_lsbs + payload_bits.tolist()
-    sequence_index = 0
-    for index, (row, col) in enumerate(coordinates[:tail_start]):
-        if active_map[index] == 1:
-            continue
-        x = int(original[row, col])
-        xp = int(prediction[row, col])
-        d = x - xp
-        expanded = xp + 2 * d + int(sequence[sequence_index])
-        if expanded < 0 or expanded > MAX_UINT16:
-            raise RuntimeError("Expansion crossed uint16 bounds despite location map")
-        watermarked[row, col] = expanded
-        sequence_index += 1
-        if sequence_index >= len(sequence):
-            break
-    if sequence_index != len(sequence):
+    sequence = np.concatenate((original_tail_lsbs, payload_bits.astype(np.uint8)))
+    if eligible_indices.size < sequence.size:
         raise HdrCapacityError("Payload and preserved header bits did not fit")
+    data_indices = eligible_indices[:sequence.size]
+    data_rows, data_cols = coordinates[data_indices].T
+    data_predictions = prediction[data_rows, data_cols].astype(np.int64)
+    data_values = original[data_rows, data_cols].astype(np.int64)
+    expanded = data_predictions + 2 * (data_values - data_predictions) + sequence.astype(np.int64)
+    if np.any(expanded < 0) or np.any(expanded > MAX_UINT16):
+        raise RuntimeError("Expansion crossed uint16 bounds despite location map")
+    watermarked[data_rows, data_cols] = expanded.astype(np.uint16)
 
     if np.any(watermarked < 0) or np.any(watermarked > MAX_UINT16):
         raise RuntimeError("Invalid uint16 value in watermarked carrier")
 
-    errors = np.asarray(
-        [int(original[row, col]) - int(prediction[row, col]) for row, col in coordinates],
-        dtype=np.int64,
-    )
+    errors = values - predictions
     error_counts = {
         int(value): int(count)
         for value, count in zip(*np.unique(errors, return_counts=True))
