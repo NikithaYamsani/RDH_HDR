@@ -3,16 +3,24 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Iterable
+import zlib
 
 import importlib.util
 from pathlib import Path
 
 import numpy as np
 
-from .integer_predictor import embeddable_coordinates, predict_four_orthogonal
+from .integer_predictor import (
+    embeddable_coordinates,
+    enc_order,
+    predict_four_orthogonal,
+)
 
 
 MAX_UINT16 = 65535
+_EXTENDED_HEADER_MAGIC = 0xD6B71F9A2C4E8053
+_EXTENDED_HEADER_BITS = 64 + 2 + 8 + 8
+_METHOD_IDS = {"enc": 1, "enc_gt": 2}
 
 
 class HdrCapacityError(ValueError):
@@ -32,6 +40,8 @@ class HdrEmbedMetadata:
     underflow_count: int
     prediction_error_distribution: dict[int, int]
     location_map: np.ndarray
+    method: str = "baseline"
+    ordering_mode: str = "raster"
 
 
 def validate_payload(payload: Iterable[int], payload_size: int | None = None) -> np.ndarray:
@@ -71,10 +81,396 @@ def compress_location_map(location_map: np.ndarray) -> tuple[list[int], int, int
     return codec.compress_location_map(np.asarray(location_map, dtype=np.uint8).ravel())
 
 
+def _compress_ordered_location_map(
+    location_map: np.ndarray,
+) -> tuple[list[int], int, int]:
+    flat = np.asarray(location_map, dtype=np.uint8).ravel()
+    packed = np.packbits(flat, bitorder="big").tobytes()
+    encoded = zlib.compress(packed)
+    bits = np.unpackbits(
+        np.frombuffer(encoded, dtype=np.uint8), bitorder="big"
+    ).tolist()
+    number1 = int(np.count_nonzero(flat))
+    return bits, int(flat.size - number1), number1
+
+
+def _extended_header_bits(method: str, threshold_negative: int, threshold_positive: int) -> list[int]:
+    if method not in _METHOD_IDS:
+        raise ValueError(f"Unsupported extended method: {method}")
+    if threshold_negative > 0 or threshold_positive < 0:
+        raise ValueError("Thresholds must satisfy Tn <= 0 <= Tp")
+    return (
+        _int_to_bits(_EXTENDED_HEADER_MAGIC, 64)
+        + _int_to_bits(_METHOD_IDS[method], 2)
+        + _int_to_bits(abs(threshold_negative), 8)
+        + _int_to_bits(threshold_positive, 8)
+    )
+
+
+def _threshold_transform(
+    values: np.ndarray,
+    predictions: np.ndarray,
+    threshold_negative: int,
+    threshold_positive: int,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    errors = values - predictions
+    center = (errors >= threshold_negative) & (errors <= threshold_positive)
+    high = errors > threshold_positive
+    low = errors < threshold_negative
+    expanded_zero = predictions + 2 * errors
+    expanded_one = expanded_zero + 1
+    shifted = np.where(
+        high,
+        values + threshold_positive + 1,
+        np.where(low, values + threshold_negative, expanded_zero),
+    )
+    underflow = (center & ((expanded_zero < 0) | (expanded_one < 0))) | (
+        ~center & (shifted < 0)
+    )
+    overflow = (center & ((expanded_zero > MAX_UINT16) | (expanded_one > MAX_UINT16))) | (
+        ~center & (shifted > MAX_UINT16)
+    )
+    return center, high, low, shifted, underflow | overflow
+
+
+def _build_ordered_plan(
+    values: np.ndarray,
+    predictions: np.ndarray,
+    raster_coordinates: np.ndarray,
+    order: np.ndarray,
+    payload_size: int,
+    mn: int,
+    method: str,
+    threshold_negative: int,
+    threshold_positive: int,
+) -> dict[str, object] | None:
+    ordered_values = values[order]
+    ordered_predictions = predictions[order]
+    errors = ordered_values - ordered_predictions
+    if method == "enc":
+        center = np.ones(errors.size, dtype=bool)
+        expanded_zero = ordered_predictions + 2 * errors
+        expanded_one = expanded_zero + 1
+        shifted = expanded_zero
+        underflow = (expanded_zero < 0) | (expanded_one < 0)
+        overflow = (expanded_zero > MAX_UINT16) | (expanded_one > MAX_UINT16)
+    else:
+        center, _, _, shifted, boundary = _threshold_transform(
+            ordered_values,
+            ordered_predictions,
+            threshold_negative,
+            threshold_positive,
+        )
+        expanded_zero = ordered_predictions + 2 * errors
+        expanded_one = expanded_zero + 1
+        underflow = (center & ((expanded_zero < 0) | (expanded_one < 0))) | (
+            ~center & (shifted < 0)
+        )
+        overflow = (center & ((expanded_zero > MAX_UINT16) | (expanded_one > MAX_UINT16))) | (
+            ~center & (shifted > MAX_UINT16)
+        )
+        if not np.array_equal(boundary, underflow | overflow):
+            raise RuntimeError("Inconsistent uint16 boundary classification")
+
+    boundary_map = (underflow | overflow).astype(np.uint8)
+    inverse_order = np.empty(order.size, dtype=np.int64)
+    inverse_order[order] = np.arange(order.size, dtype=np.int64)
+    fixed_header_size = 5 * mn + _EXTENDED_HEADER_BITS
+    if fixed_header_size > order.size:
+        raise HdrCapacityError("Extended header exceeds the available parity region")
+    potential = ~boundary_map.astype(bool)
+    if method == "enc_gt":
+        potential &= center
+    if np.count_nonzero(potential) < fixed_header_size + payload_size:
+        return None
+
+    n_extract = fixed_header_size + len(_compress_ordered_location_map(boundary_map)[0])
+    seen_sizes: set[int] = set()
+    available_count = 0
+    fits = False
+    for _ in range(32):
+        if n_extract > order.size:
+            raise HdrCapacityError("Header exceeds the available parity region")
+        raster_header_indices = np.arange(order.size - n_extract, order.size)
+        header_order_indices = inverse_order[raster_header_indices]
+        header_mask = np.zeros(order.size, dtype=bool)
+        header_mask[header_order_indices] = True
+        embedding_indices = np.flatnonzero(~header_mask)
+        active_map = boundary_map[embedding_indices].copy()
+        if method == "enc_gt":
+            eligible_center = center[embedding_indices] & (active_map == 0)
+            sequence_size = n_extract + payload_size
+            eligible_prefix = np.cumsum(eligible_center, dtype=np.int64)
+            available_count = int(eligible_prefix[-1]) if eligible_prefix.size else 0
+            fits = available_count >= sequence_size
+            selected = (
+                np.searchsorted(
+                    eligible_prefix,
+                    np.arange(1, sequence_size + 1, dtype=np.int64),
+                    side="left",
+                )
+                if fits else np.empty(0, dtype=np.int64)
+            )
+        else:
+            eligible = active_map == 0
+            eligible_prefix = np.cumsum(eligible, dtype=np.int64)
+            available_count = int(eligible_prefix[-1]) if eligible_prefix.size else 0
+            sequence_size = n_extract + payload_size
+            fits = available_count >= sequence_size
+            selected = (
+                np.searchsorted(
+                    eligible_prefix,
+                    np.arange(1, sequence_size + 1, dtype=np.int64),
+                    side="left",
+                )
+                if fits else np.empty(0, dtype=np.int64)
+            )
+
+        map_bits, number0, number1 = _compress_ordered_location_map(active_map)
+        new_size = fixed_header_size + len(map_bits)
+        if new_size == n_extract:
+            if not fits:
+                return None
+            break
+        if new_size in seen_sizes:
+            raise HdrCapacityError("Could not stabilize the ordered header size")
+        seen_sizes.add(n_extract)
+        n_extract = new_size
+    else:
+        raise HdrCapacityError("Could not stabilize the ordered header size")
+
+    data_capacity = max(0, available_count - n_extract)
+    return {
+        "active_map": active_map,
+        "map_bits": map_bits,
+        "number0": int(number0),
+        "number1": int(number1),
+        "header_size": n_extract,
+        "selected": selected,
+        "embedding_indices": embedding_indices,
+        "selected_order_indices": embedding_indices[selected],
+        "capacity": data_capacity,
+        "center": center,
+        "shifted": shifted,
+        "underflow": underflow,
+        "overflow": overflow,
+        "errors": errors,
+        "boundary_map": boundary_map,
+    }
+
+
+def _threshold_cost(
+    errors: np.ndarray,
+    boundary_map: np.ndarray,
+    last_index: int,
+    threshold_negative: int,
+    threshold_positive: int,
+) -> float:
+    valid_errors = errors[:last_index + 1][boundary_map[:last_index + 1] == 0]
+    histogram = np.bincount(
+        valid_errors + MAX_UINT16,
+        minlength=2 * MAX_UINT16 + 1,
+    )
+    occupied_bins = np.flatnonzero(histogram)
+    error_values = occupied_bins.astype(np.int64) - MAX_UINT16
+    costs = np.where(
+        error_values > threshold_positive,
+        float((threshold_positive + 1) ** 2),
+        np.where(
+            error_values < threshold_negative,
+            float(threshold_negative**2),
+            error_values.astype(np.float64) ** 2
+            + error_values.astype(np.float64)
+            + 0.5,
+        ),
+    )
+    return float(
+        np.sum(histogram[occupied_bins].astype(np.float64) * costs, dtype=np.float64)
+    )
+
+
+def _embed_ordered_uint16(
+    carrier: np.ndarray,
+    payload_bits: np.ndarray,
+    parity: int,
+    method: str,
+) -> tuple[np.ndarray, HdrEmbedMetadata]:
+    original = np.array(carrier, dtype=np.uint16, copy=True)
+    watermarked = original.copy()
+    prediction = predict_four_orthogonal(original)
+    coordinates = embeddable_coordinates(original.shape, parity)
+    if coordinates.size == 0:
+        raise HdrCapacityError("No embeddable pixels with the selected chessboard parity")
+
+    order = enc_order(original, coordinates)
+    rows, cols = coordinates.T
+    values = original[rows, cols].astype(np.int64)
+    predictions = prediction[rows, cols].astype(np.int64)
+    mn = max(1, int(np.ceil(np.log2(len(coordinates) + 1))))
+    selected_plan = None
+    selected_thresholds = (0, 0)
+    if method == "enc":
+        selected_plan = _build_ordered_plan(
+            values, predictions, coordinates, order, payload_bits.size, mn,
+            method, 0, 0,
+        )
+    else:
+        for negative, positive in (
+            (negative, positive)
+            for negative in range(-3, 1)
+            for positive in range(0, 4)
+        ):
+            plan = _build_ordered_plan(
+                values, predictions, coordinates, order, payload_bits.size, mn,
+                method, negative, positive,
+            )
+            if plan is not None:
+                cost = _threshold_cost(
+                    plan["errors"], plan["boundary_map"],
+                    int(plan["selected_order_indices"][-1]),
+                    negative, positive,
+                )
+                candidate_key = (
+                    cost,
+                    abs(negative) + positive,
+                    abs(negative),
+                    positive,
+                )
+                selected_key = (
+                    selected_plan["cost"],
+                    abs(selected_thresholds[0]) + selected_thresholds[1],
+                    abs(selected_thresholds[0]),
+                    selected_thresholds[1],
+                ) if selected_plan is not None else None
+                if selected_key is None or candidate_key < selected_key:
+                    plan["cost"] = cost
+                    selected_plan = plan
+                    selected_thresholds = (negative, positive)
+
+        radius = 3
+        while selected_plan is None and radius < 255:
+            radius += 1
+            feasible = []
+            for negative in range(-radius, 1):
+                for positive in range(0, radius + 1):
+                    if max(-negative, positive) != radius:
+                        continue
+                    plan = _build_ordered_plan(
+                        values, predictions, coordinates, order, payload_bits.size,
+                        mn, method, negative, positive,
+                    )
+                    if plan is not None:
+                        cost = _threshold_cost(
+                            plan["errors"], plan["boundary_map"],
+                            int(plan["selected_order_indices"][-1]),
+                            negative, positive,
+                        )
+                        plan["cost"] = cost
+                        feasible.append((cost, negative, positive, plan))
+            if feasible:
+                _, negative, positive, selected_plan = min(
+                    feasible,
+                    key=lambda row: (
+                        row[0],
+                        abs(row[1]) + row[2],
+                        abs(row[1]),
+                        row[2],
+                    ),
+                )
+                selected_thresholds = (negative, positive)
+
+    if selected_plan is None:
+        raise HdrCapacityError(
+            f"Insufficient capacity for {method} method at thresholds through magnitude 255"
+        )
+
+    threshold_negative, threshold_positive = selected_thresholds
+    active_map = selected_plan["active_map"]
+    map_bits = selected_plan["map_bits"]
+    n_extract = selected_plan["header_size"]
+    selected = selected_plan["selected"]
+    ordered_coordinates = coordinates[order]
+    embedding_indices = selected_plan["embedding_indices"]
+    selected_order_indices = selected_plan["selected_order_indices"]
+    tail_coordinates = coordinates[-n_extract:]
+    tail_rows, tail_cols = tail_coordinates.T
+    original_tail_lsbs = (original[tail_rows, tail_cols] & np.uint16(1)).astype(np.uint8)
+    fixed_header = (
+        _int_to_bits(len(map_bits), mn)
+        + _int_to_bits(int(payload_bits.size), mn)
+        + _int_to_bits(n_extract, mn)
+        + _int_to_bits(selected_plan["number1"], mn)
+        + _int_to_bits(selected_plan["number0"], mn)
+    )
+    header = (
+        list(map_bits)
+        + fixed_header
+        + _extended_header_bits(method, threshold_negative, threshold_positive)
+    )
+    if len(header) != n_extract:
+        raise RuntimeError("Internal extended header size mismatch")
+    watermarked[tail_rows, tail_cols] = (
+        (original[tail_rows, tail_cols] & np.uint16(0xFFFE))
+        | np.asarray(header, dtype=np.uint16)
+    )
+
+    sequence = np.concatenate((original_tail_lsbs, payload_bits.astype(np.uint8)))
+    selected_rows, selected_cols = ordered_coordinates[selected_order_indices].T
+    selected_predictions = prediction[selected_rows, selected_cols].astype(np.int64)
+    selected_values = original[selected_rows, selected_cols].astype(np.int64)
+    selected_errors = selected_values - selected_predictions
+    if method == "enc":
+        marked_values = selected_predictions + 2 * selected_errors + sequence.astype(np.int64)
+        if np.any(marked_values < 0) or np.any(marked_values > MAX_UINT16):
+            raise RuntimeError("ENC expansion crossed uint16 bounds")
+        watermarked[selected_rows, selected_cols] = marked_values.astype(np.uint16)
+    else:
+        ordered_values = values[order]
+        errors = selected_plan["errors"]
+        center = selected_plan["center"]
+        shifted = selected_plan["shifted"]
+        active = selected_plan["active_map"]
+        transform_indices = np.flatnonzero((active == 0) & ~center[embedding_indices])
+        transform_order_indices = embedding_indices[transform_indices]
+        transform_rows, transform_cols = ordered_coordinates[transform_order_indices].T
+        watermarked[transform_rows, transform_cols] = shifted[transform_order_indices].astype(np.uint16)
+        marked_values = selected_predictions + 2 * selected_errors + sequence.astype(np.int64)
+        if np.any(marked_values < 0) or np.any(marked_values > MAX_UINT16):
+            raise RuntimeError("ENC-GT expansion crossed uint16 bounds")
+        watermarked[selected_rows, selected_cols] = marked_values.astype(np.uint16)
+
+    if not np.array_equal(order, enc_order(watermarked, coordinates)):
+        raise RuntimeError("ENC order changed after embedding")
+    if np.any(watermarked < 0) or np.any(watermarked > MAX_UINT16):
+        raise RuntimeError("Invalid uint16 value in watermarked carrier")
+
+    errors = values - predictions
+    error_counts = {
+        int(value): int(count)
+        for value, count in zip(*np.unique(errors, return_counts=True))
+    }
+    return watermarked, HdrEmbedMetadata(
+        payload_size=int(payload_bits.size),
+        capacity=int(selected_plan["capacity"]),
+        mn=mn,
+        threshold_positive=threshold_positive,
+        threshold_negative=threshold_negative,
+        location_map_size=len(map_bits),
+        header_size=n_extract,
+        overflow_count=int(np.count_nonzero(selected_plan["overflow"])),
+        underflow_count=int(np.count_nonzero(selected_plan["underflow"])),
+        prediction_error_distribution=error_counts,
+        location_map=active_map.copy(),
+        method=method,
+        ordering_mode="enc",
+    )
+
+
 def embed_uint16(
     carrier: np.ndarray,
     payload: Iterable[int],
     parity: int = 0,
+    method: str = "baseline",
 ) -> tuple[np.ndarray, HdrEmbedMetadata]:
     if carrier.dtype != np.uint16:
         raise ValueError("Carrier must use uint16")
@@ -82,8 +478,12 @@ def embed_uint16(
         raise ValueError("Carrier must be a two-dimensional array")
     if parity not in (0, 1):
         raise ValueError("Parity must be 0 or 1")
+    if method not in ("baseline", "enc", "enc_gt"):
+        raise ValueError("Method must be 'baseline', 'enc', or 'enc_gt'")
 
     payload_bits = validate_payload(payload)
+    if method != "baseline":
+        return _embed_ordered_uint16(carrier, payload_bits, parity, method)
     payload_size = int(payload_bits.size)
     original = np.array(carrier, dtype=np.uint16, copy=True)
     watermarked = np.array(carrier, dtype=np.uint16, copy=True)
