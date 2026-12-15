@@ -43,6 +43,11 @@ def test_compare_methods_writes_metrics_and_exact_recovery_flags(tmp_path):
         assert row["total_capacity"] == row["payload_capacity"]
         assert row["carrier_psnr_db"] is not None
         assert row["log2_psnr_db"] is not None
+        assert row["pu_psnr_db"] is not None
+        assert row["pu_peak_luminance_cd_m2"] == 1000.0
+        assert row["pu_clamped_low_frac"] is not None
+        assert row["pu_clamped_high_frac"] is not None
+        assert row["pu_excluded_nan_count"] >= 0
         assert row["mean_relative_error"] is not None
         assert row["changed_pixel_count"] >= 0
 
@@ -56,6 +61,8 @@ def test_compare_methods_writes_metrics_and_exact_recovery_flags(tmp_path):
         csv_rows = list(csv.DictReader(handle))
     assert len(csv_rows) == 3
     assert "total_capacity" in csv_rows[0]
+    assert "pu_psnr_db" in csv_rows[0]
+    assert "pu_peak_luminance_cd_m2" in csv_rows[0]
 
     with pytest.raises(FileExistsError):
         run_compare(dataset_dir, report_dir, payload_sizes=(64,))

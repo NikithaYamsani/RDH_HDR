@@ -14,7 +14,10 @@ from src.hdr.bitcast import float_to_bits
 from src.hdr.hdr_embed import HdrCapacityError, embed_uint16
 from src.hdr.hdr_extract import extract_uint16
 from src.hdr.hdr_roundtrip import half_to_mapped_uint16, mapped_uint16_to_half
-from src.hdr.metrics import hdr_distortion_metrics
+from src.hdr.metrics import (
+    PU21_DEFAULT_PEAK_LUMINANCE_CD_M2,
+    hdr_distortion_metrics,
+)
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -73,6 +76,11 @@ def _base_row(
         "extraction_time_seconds": None,
         "carrier_psnr_db": None,
         "log2_psnr_db": None,
+        "pu_psnr_db": None,
+        "pu_peak_luminance_cd_m2": PU21_DEFAULT_PEAK_LUMINANCE_CD_M2,
+        "pu_clamped_low_frac": None,
+        "pu_clamped_high_frac": None,
+        "pu_excluded_nan_count": None,
         "mean_relative_error": None,
         "max_relative_error": None,
         "changed_pixel_count": None,
@@ -245,7 +253,11 @@ def run_compare(
                             raise AssertionError("Decoded method id does not match embedding method")
 
                         metrics = hdr_distortion_metrics(
-                            carrier, marked_carrier, original_half, marked_half
+                            carrier,
+                            marked_carrier,
+                            original_half,
+                            marked_half,
+                            pu_peak_luminance_cd_m2=PU21_DEFAULT_PEAK_LUMINANCE_CD_M2,
                         )
                         total_capacity = (
                             sum(pass_metadata.capacity for pass_metadata in metadata.pass_metadata)
@@ -261,6 +273,13 @@ def run_compare(
                             "header_size": metadata.header_size,
                             "carrier_psnr_db": metrics["carrier_psnr_db"],
                             "log2_psnr_db": metrics["log2_psnr_db"],
+                            "pu_psnr_db": metrics["pu_psnr_db"],
+                            "pu_peak_luminance_cd_m2": metrics[
+                                "pu_peak_luminance_cd_m2"
+                            ],
+                            "pu_clamped_low_frac": metrics["pu_clamped_low_frac"],
+                            "pu_clamped_high_frac": metrics["pu_clamped_high_frac"],
+                            "pu_excluded_nan_count": metrics["pu_excluded_nan_count"],
                             "mean_relative_error": metrics["mean_relative_error"],
                             "max_relative_error": metrics["max_relative_error"],
                             "changed_pixel_count": metrics["changed_pixel_count"],

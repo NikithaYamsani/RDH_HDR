@@ -1,7 +1,13 @@
 import numpy as np
 import pytest
 
-from src.hdr.metrics import hdr_distortion_metrics
+from src.hdr.metrics import (
+    PU21_BG_PARAMETERS,
+    PU21_DEFAULT_PEAK_LUMINANCE_CD_M2,
+    hdr_distortion_metrics,
+    pu21_bg_encode,
+    pu_psnr_metrics,
+)
 
 
 def test_hdr_metrics_identical_arrays():
@@ -13,6 +19,9 @@ def test_hdr_metrics_identical_arrays():
     assert metrics["log2_psnr_db"] == float("inf")
     assert metrics["changed_pixel_count"] == 0
     assert metrics["log2_skipped_count"] == 4
+    assert metrics["pu_psnr_db"] == float("inf")
+    assert metrics["pu_peak_luminance_cd_m2"] == PU21_DEFAULT_PEAK_LUMINANCE_CD_M2
+    assert metrics["pu_excluded_nan_count"] == 1
 
 
 def test_hdr_metrics_changed_values_and_relative_errors():
@@ -41,3 +50,44 @@ def test_hdr_metrics_validate_input_types_and_shape():
         hdr_distortion_metrics(carrier.astype(np.int32), carrier, half, half)
     with pytest.raises(ValueError):
         hdr_distortion_metrics(carrier, carrier[:1], half, half)
+
+
+def test_pu21_bg_encoder_matches_independent_reference_values():
+    luminance = np.array([0.005, 100.0, 10000.0], dtype=np.float64)
+    encoded = pu21_bg_encode(luminance)
+    expected = np.array([
+        5.470778841618152e-10,
+        256.38389731270396,
+        595.39392002009497,
+    ])
+    np.testing.assert_allclose(encoded, expected, rtol=1e-12, atol=3.5e-14)
+    assert PU21_BG_PARAMETERS == (
+        0.353487901,
+        0.3734658629,
+        8.277049286e-05,
+        0.9062562627,
+        0.09150303166,
+        0.9099517204,
+        596.3148142,
+    )
+
+
+def test_pu_psnr_matches_hand_calculated_case_and_reports_peak():
+    metrics = pu_psnr_metrics(
+        np.array([1.0, 1.0], dtype=np.float16),
+        np.array([1.0, 2.0], dtype=np.float16),
+        peak_luminance_cd_m2=1000.0,
+    )
+    assert metrics["pu_psnr_db"] == pytest.approx(23.929855747797924, abs=1e-10)
+    assert metrics["pu_peak_luminance_cd_m2"] == 1000.0
+    assert metrics["pu_clamped_low_frac"] == 0.0
+    assert metrics["pu_clamped_high_frac"] == 0.0
+
+
+def test_pu_metrics_report_clamping_and_excluded_nan_samples():
+    original = np.array([1.0, 1.0, 1_000_000.0, np.nan], dtype=np.float64)
+    marked = np.array([0.0, 1.0, 10_000_000_000.0, np.nan], dtype=np.float64)
+    metrics = pu_psnr_metrics(original, marked, peak_luminance_cd_m2=1000.0)
+    assert metrics["pu_excluded_nan_count"] == 1
+    assert metrics["pu_clamped_low_frac"] == pytest.approx(4 / 6)
+    assert metrics["pu_clamped_high_frac"] == pytest.approx(1 / 6)
