@@ -37,7 +37,7 @@ PSNR in dB, average over the four standard images (Lena, Barbara, Peppers, Yacht
 | 50,000 bits | 46.81 | 47.05 | 48.38 | 48.76 | +1.96 |
 | 100,000 bits | 42.54 | 42.65 | 44.12 | 44.49 | +1.96 |
 
-Over **all 13 test images** (4 standard plus 9 further images, 6 of them held out during design), ENC+AT is **0.84, 1.21 and 1.47 dB** above CNNP at the three payloads. Use these as the headline numbers; the standard-image figures above are higher because those images were also used to design the method.
+Over **all 13 test images** (4 standard plus 9 further images, 6 of them held out during design), ENC+AT is **0.84, 1.21 and 1.46 dB** above CNNP at the three payloads. Use these as the headline numbers; the standard-image figures above are higher because those images were also used to design the method.
 
 ENC alone has a slightly lower SSIM than CNNP at 50,000 and 100,000 bits. With the threshold search, SSIM is higher than CNNP on the standard images (ENC+AT: 0.9980, 0.9887 and 0.9780, against 0.9975, 0.9843 and 0.9651 for CNNP).
 
@@ -78,21 +78,9 @@ python code/run_ace.py Lena,Barbara,Peppers,Yacht results_ace.json 1,3
 ```
 Each embedding takes roughly 10 to 40 seconds on a CPU. The other `run_*.py` scripts produced the other files in `results/`; their output files are named after the script.
 
-## HDR experiments
+## HDR extension (HALF EXR, per channel)
 
-All HDR experiments operate per HALF EXR channel with one parity pass. Run them from the repository root:
-
-```powershell
-python -m pytest -q tests/hdr
-python -m experiments.hdr_embedding.run_real_exr
-python -c 'from pathlib import Path; from experiments.hdr_embedding.run_compare import run_compare; run_compare(report_dir=Path("reports/hdr/compare_methods_enc_gt_fixed"))'
-```
-
-The profiled real-EXR run writes `embedding_real_profiled.json` and `embedding_real_profiled.csv` under `reports/hdr/`. The three-method comparison writes `compare_methods.json` and `compare_methods.csv` in `reports/hdr/compare_methods_enc_gt_fixed/`.
-
-## HDR extension (16-bit RGB, EXR)
-
-This branch of work extends the CNNP reversible data hiding code to HDR images. Each EXR channel is mapped to uint16 and processed independently. Embedding is lossless: the original image and the hidden message are both recovered exactly.
+Channels are processed independently and RGB inter-channel prediction is not implemented. Each EXR channel is mapped to an ordered uint16 carrier and processed with exact HALF bit-pattern recovery and one parity pass.
 
 ### Methods
 
@@ -100,7 +88,7 @@ This branch of work extends the CNNP reversible data hiding code to HDR images. 
 |---|---|
 | `baseline` | Prediction-error expansion in raster order |
 | `enc` | Same expansion, but pixels are visited from smoothest to most complex (ENC ordering) |
-| `enc_gt` | ENC ordering plus gain thresholds (Tn, Tp). Pixels outside the thresholds are shifted, not expanded. Embedding and extraction stop at the last pixel that carries a bit. |
+| `enc_gt` | ENC ordering plus expansion thresholds (Tn, Tp). Pixels outside the thresholds are shifted, not expanded. Embedding and extraction stop at the last pixel that carries a bit. |
 
 `enc_gt` gives the best quality at a given payload, but its capacity is much lower than `enc`.
 
@@ -128,7 +116,7 @@ python -c "from pathlib import Path; from experiments.hdr_embedding.run_compare 
 
 ### Results (LuxoDoubleChecker, NiagaraFalls, PeckLake; payloads 10k, 100k, 500k bits)
 
-See `reports/hdr/compare_methods_enc_gt_fixed/compare_methods.csv`. Exact image and message recovery held on all 81 runs.
+See `reports/hdr/compare_methods_new/compare_methods.csv`. Exact image and message recovery held on all 81 runs.
 
 ## References
 
