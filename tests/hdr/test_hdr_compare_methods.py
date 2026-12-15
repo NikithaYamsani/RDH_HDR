@@ -6,6 +6,8 @@ import OpenEXR
 import pytest
 
 from experiments.hdr_embedding.run_compare import run_compare
+from src.hdr.hdr_embed import embed_uint16
+from src.hdr.hdr_roundtrip import half_to_mapped_uint16
 
 
 def test_compare_methods_writes_metrics_and_exact_recovery_flags(tmp_path):
@@ -38,6 +40,7 @@ def test_compare_methods_writes_metrics_and_exact_recovery_flags(tmp_path):
         assert row["threshold_negative"] <= 0
         assert row["threshold_positive"] >= 0
         assert row["payload_capacity"] >= row["payload_size"]
+        assert row["total_capacity"] == row["payload_capacity"]
         assert row["carrier_psnr_db"] is not None
         assert row["log2_psnr_db"] is not None
         assert row["mean_relative_error"] is not None
@@ -52,6 +55,7 @@ def test_compare_methods_writes_metrics_and_exact_recovery_flags(tmp_path):
     ) as handle:
         csv_rows = list(csv.DictReader(handle))
     assert len(csv_rows) == 3
+    assert "total_capacity" in csv_rows[0]
 
     with pytest.raises(FileExistsError):
         run_compare(dataset_dir, report_dir, payload_sizes=(64,))
@@ -89,6 +93,8 @@ def test_compare_filters_images_and_payloads_and_reports_both_pass_modes(tmp_pat
     assert {row["method"] for row in report["rows"]} == {"enc"}
     assert {row["payload_size"] for row in report["rows"]} == {64, 128}
     assert {row["two_pass"] for row in report["rows"]} == {False}
+    for row in report["rows"]:
+        assert row["total_capacity"] == row["payload_capacity"]
 
     report = run_compare(
         dataset_dir=dataset_dir,
@@ -105,6 +111,21 @@ def test_compare_filters_images_and_payloads_and_reports_both_pass_modes(tmp_pat
     assert {row["method"] for row in report["rows"]} == {"enc"}
     assert {row["payload_size"] for row in report["rows"]} == {64}
     assert {row["two_pass"] for row in report["rows"]} == {False, True}
+    pixels = np.full((128, 128), 2.0, dtype=np.float16)
+    carrier = half_to_mapped_uint16(pixels)
+    seed = (
+        20261210
+        + sum(map(ord, "second.exr"))
+        + sum(map(ord, "R"))
+        + 64
+    )
+    payload = np.random.default_rng(seed).integers(0, 2, size=64, dtype=np.uint8)
+    _, metadata = embed_uint16(carrier, payload, parity=0, method="enc", two_pass=True)
+    two_pass_row = next(row for row in report["rows"] if row["two_pass"])
+    assert two_pass_row["payload_capacity"] == metadata.pass_metadata[1].capacity
+    assert two_pass_row["total_capacity"] == sum(
+        pass_data.capacity for pass_data in metadata.pass_metadata
+    )
 
 
 def test_compare_rejects_missing_image_names_before_embedding(tmp_path, monkeypatch):
