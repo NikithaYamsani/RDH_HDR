@@ -64,6 +64,7 @@ def _base_row(
         "ordering_mode": "raster" if method == "baseline" else "enc",
         "payload_size": payload_size,
         "payload_capacity": None,
+        "total_capacity": None,
         "threshold_negative": None,
         "threshold_positive": None,
         "location_map_size": None,
@@ -246,8 +247,14 @@ def run_compare(
                         metrics = hdr_distortion_metrics(
                             carrier, marked_carrier, original_half, marked_half
                         )
+                        total_capacity = (
+                            sum(pass_metadata.capacity for pass_metadata in metadata.pass_metadata)
+                            if metadata.two_pass
+                            else metadata.capacity
+                        )
                         row.update({
                             "payload_capacity": metadata.capacity,
+                            "total_capacity": total_capacity,
                             "threshold_negative": metadata.threshold_negative,
                             "threshold_positive": metadata.threshold_positive,
                             "location_map_size": metadata.location_map_size,
