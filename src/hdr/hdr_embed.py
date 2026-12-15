@@ -686,34 +686,40 @@ def embed_uint16(
             except HdrCapacityError:
                 return None
 
-        zero_attempt = try_pass1(0)
-        if zero_attempt is None:
-            low, high = 0, 0
-        else:
-            target_pass1 = total_size // 2
-            low, high = 0, min(total_size, target_pass1)
-        best: tuple[np.ndarray, HdrEmbedMetadata] | None = None
-        best_size = 0
-        while low <= high:
-            mid = (low + high) // 2
-            attempt = try_pass1(mid)
-            if attempt is not None:
-                best = attempt
-                best_size = mid
-                low = mid + 1
-            else:
-                high = mid - 1
+        target_pass1 = total_size // 2
+        best = try_pass1(target_pass1)
+        best_size = target_pass1
         if best is None:
-            pass1_marked = np.array(carrier, dtype=np.uint16, copy=True)
-            pass1_metadata = None
-            pass1_size = 0
-        else:
-            pass1_marked, pass1_metadata = best
-            pass1_size = best_size
+            best = try_pass1(0)
+            if best is None:
+                raise HdrCapacityError(
+                    "Pass 1 cannot store its header and location map"
+                )
+            best_size = 0
+            low, high = 1, target_pass1 - 1
+            for _ in range(8):
+                if low > high:
+                    break
+                mid = (low + high) // 2
+                attempt = try_pass1(mid)
+                if attempt is not None:
+                    best = attempt
+                    best_size = mid
+                    low = mid + 1
+                else:
+                    high = mid - 1
+
+        pass1_marked, pass1_metadata = best
+        pass1_size = best_size
 
         remaining = payload_bits[pass1_size:]
         if remaining.size == 0:
-            return pass1_marked, pass1_metadata
+            return pass1_marked, replace(
+                pass1_metadata,
+                two_pass=False,
+                pass_payload_sizes=(pass1_size, 0),
+                pass_metadata=(pass1_metadata,),
+            )
         if method == "baseline":
             pass2_marked, pass2_metadata = _embed_baseline_two_pass(
                 pass1_marked, remaining, parity=1
