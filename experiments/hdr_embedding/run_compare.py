@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import json
 import time
+import argparse
 from pathlib import Path
 from typing import Iterable
 
@@ -20,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DATASET_DIR = ROOT / "datasets" / "hdr"
 REPORT_DIR = ROOT / "reports" / "hdr"
 METHODS = ("baseline", "enc", "enc_gt")
-PAYLOAD_SIZES = (10_000, 100_000, 500_000)
+PAYLOAD_SIZES = (10_000, 100_000, 500_000, 1_000_000)
 
 
 def _safe_json(value):
@@ -85,6 +86,7 @@ def _base_row(
         "exact_image_recovery": False,
         "exact_message_recovery": False,
         "status": "pending",
+        "two_pass": False,
     }
 
 
@@ -92,6 +94,7 @@ def run_compare(
     dataset_dir: Path = DATASET_DIR,
     report_dir: Path = REPORT_DIR,
     payload_sizes: Iterable[int] = PAYLOAD_SIZES,
+    two_pass: bool = False,
 ) -> dict:
     rows = []
     dataset_dir = Path(dataset_dir)
@@ -149,7 +152,8 @@ def run_compare(
                     started = time.perf_counter()
                     try:
                         marked_carrier, metadata = embed_uint16(
-                            carrier, payload, parity=0, method=method
+                            carrier, payload, parity=0, method=method,
+                            two_pass=two_pass,
                         )
                     except HdrCapacityError as exc:
                         row["embedding_time_seconds"] = time.perf_counter() - started
@@ -162,7 +166,7 @@ def run_compare(
                     marked_half = mapped_uint16_to_half(marked_carrier)
                     started = time.perf_counter()
                     restored_carrier, extracted_payload, extraction_metadata = extract_uint16(
-                        marked_carrier, parity=0
+                        marked_carrier, parity=0, two_pass=two_pass
                     )
                     row["extraction_time_seconds"] = time.perf_counter() - started
                     restored_half = mapped_uint16_to_half(restored_carrier)
@@ -201,6 +205,7 @@ def run_compare(
                         "exact_image_recovery": exact_image,
                         "exact_message_recovery": exact_message,
                         "ordering_mode": metadata.ordering_mode,
+                        "two_pass": two_pass,
                         "status": "success",
                     })
                     rows.append(row)
@@ -216,4 +221,19 @@ def run_compare(
 
 
 if __name__ == "__main__":
-    print(json.dumps(_safe_json(run_compare()), indent=2, allow_nan=False))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--two-pass", action="store_true")
+    parser.add_argument(
+        "--report-dir",
+        type=Path,
+        default=REPORT_DIR,
+    )
+    args = parser.parse_args()
+    print(json.dumps(
+        _safe_json(run_compare(
+            report_dir=args.report_dir,
+            two_pass=args.two_pass,
+        )),
+        indent=2,
+        allow_nan=False,
+    ))

@@ -17,6 +17,8 @@ from .hdr_embed import (
     MAX_UINT16,
     _EXTENDED_HEADER_BITS,
     _EXTENDED_HEADER_MAGIC,
+    _TWO_PASS_HEADER_MAGIC,
+    _TWO_PASS_MARKER_BITS,
     _METHOD_IDS,
 )
 
@@ -34,6 +36,8 @@ class HdrExtractMetadata:
     threshold_negative: int = 0
     threshold_positive: int = 0
     ordering_mode: str = "raster"
+    two_pass: bool = False
+    pass_payload_sizes: tuple[int, int] = (0, 0)
 
 
 def _bits_to_int(bits: list[int]) -> int:
@@ -88,6 +92,86 @@ def _decompress_ordered_location_map(
     return active_map
 
 
+def _extract_baseline_two_pass(
+    watermarked: np.ndarray,
+    coordinates: np.ndarray,
+    mn: int,
+) -> tuple[np.ndarray, np.ndarray, HdrExtractMetadata]:
+    fixed_header_size = 5 * mn + _EXTENDED_HEADER_BITS + _TWO_PASS_MARKER_BITS
+    if fixed_header_size > len(coordinates):
+        raise HdrHeaderError("Two-pass baseline header exceeds parity region")
+    rows, cols = coordinates.T
+    fixed_start = len(coordinates) - fixed_header_size
+    fixed_header = (
+        watermarked[
+            rows[fixed_start:fixed_start + 5 * mn],
+            cols[fixed_start:fixed_start + 5 * mn],
+        ] & np.uint16(1)
+    ).tolist()
+    pointer = 0
+    encoded_location_size = _bits_to_int(fixed_header[pointer:pointer + mn])
+    pointer += mn
+    payload_size = _bits_to_int(fixed_header[pointer:pointer + mn])
+    pointer += mn
+    encoded_header_size = _bits_to_int(fixed_header[pointer:pointer + mn])
+    pointer += mn
+    number1 = _bits_to_int(fixed_header[pointer:pointer + mn])
+    pointer += mn
+    number0 = _bits_to_int(fixed_header[pointer:pointer + mn])
+    total_header_size = fixed_header_size + encoded_location_size
+    if encoded_header_size != total_header_size:
+        raise HdrHeaderError("Decoded two-pass baseline header size is inconsistent")
+    tail_start = len(coordinates) - total_header_size
+    if number1 == 0:
+        active_map = np.zeros(len(coordinates), dtype=np.uint8)
+    else:
+        if number0 + number1 != len(coordinates):
+            raise HdrHeaderError("Two-pass location-map counts do not match parity region")
+        location_start = len(coordinates) - total_header_size
+        location_rows, location_cols = coordinates[
+            location_start:location_start + encoded_location_size
+        ].T
+        location_bits = (watermarked[location_rows, location_cols] & np.uint16(1)).tolist()
+        active_map = np.asarray(
+            range_decode(location_bits, [number0, number1], len(coordinates)),
+            dtype=np.uint8,
+        )
+    eligible_indices = np.flatnonzero(active_map[:tail_start] == 0)
+    sequence_size = total_header_size + payload_size
+    if eligible_indices.size < sequence_size:
+        raise HdrHeaderError("Two-pass baseline sequence is shorter than header and payload")
+    prediction = predict_four_orthogonal(watermarked)
+    data_rows, data_cols = coordinates[eligible_indices[:sequence_size]].T
+    differences = (
+        watermarked[data_rows, data_cols].astype(np.int64)
+        - prediction[data_rows, data_cols].astype(np.int64)
+    )
+    restored_values = prediction[data_rows, data_cols].astype(np.int64) + differences // 2
+    if np.any(restored_values < 0) or np.any(restored_values > MAX_UINT16):
+        raise HdrHeaderError("Invalid restored two-pass baseline uint16 value")
+    restored = np.array(watermarked, dtype=np.uint16, copy=True)
+    restored[data_rows, data_cols] = restored_values.astype(np.uint16)
+    extracted = (differences & 1).astype(np.uint8)
+    tail_rows, tail_cols = coordinates[-total_header_size:].T
+    restored[tail_rows, tail_cols] = (
+        (restored[tail_rows, tail_cols] & np.uint16(0xFFFE))
+        | extracted[:total_header_size]
+    )
+    return (
+        restored,
+        extracted[total_header_size:].astype(np.uint8, copy=False),
+        HdrExtractMetadata(
+            payload_size=payload_size,
+            location_map_size=encoded_location_size,
+            header_size=total_header_size,
+            method="baseline",
+            threshold_negative=0,
+            threshold_positive=0,
+            ordering_mode="raster",
+        ),
+    )
+
+
 def _extract_extended_uint16(
     watermarked: np.ndarray,
     coordinates: np.ndarray,
@@ -102,10 +186,15 @@ def _extract_extended_uint16(
     pointer += 8
     threshold_positive = _bits_to_int(extension[pointer:pointer + 8])
     method = {value: key for key, value in _METHOD_IDS.items()}.get(method_id)
-    if method not in ("enc", "enc_gt"):
+    if method not in ("baseline", "enc", "enc_gt"):
         raise HdrHeaderError("Unsupported ordered embedding method")
 
-    fixed_header_size = 5 * mn + _EXTENDED_HEADER_BITS
+    is_two_pass = _bits_to_int(extension[:64]) == _TWO_PASS_HEADER_MAGIC
+    fixed_header_size = (
+        5 * mn + _EXTENDED_HEADER_BITS + _TWO_PASS_MARKER_BITS
+        if is_two_pass
+        else 5 * mn + _EXTENDED_HEADER_BITS
+    )
     if fixed_header_size > len(coordinates):
         raise HdrHeaderError("Extended header size exceeds parity region")
     rows, cols = coordinates.T
@@ -244,6 +333,7 @@ def _extract_extended_uint16(
 def extract_uint16(
     watermarked: np.ndarray,
     parity: int = 0,
+    two_pass: bool | None = None,
 ) -> tuple[np.ndarray, np.ndarray, HdrExtractMetadata]:
     if watermarked.dtype != np.uint16:
         raise ValueError("Watermarked carrier must use uint16")
@@ -251,6 +341,69 @@ def extract_uint16(
         raise ValueError("Carrier must be a two-dimensional array")
     if parity not in (0, 1):
         raise ValueError("Parity must be 0 or 1")
+
+    if two_pass is not False:
+        pass2_coordinates = embeddable_coordinates(watermarked.shape, 1)
+        if pass2_coordinates.size >= _TWO_PASS_MARKER_BITS:
+            marker_coordinates = pass2_coordinates[-_TWO_PASS_MARKER_BITS:]
+            marker_rows, marker_cols = marker_coordinates.T
+            marker = (
+                watermarked[marker_rows, marker_cols] & np.uint16(1)
+            ).tolist()
+            is_marked = _bits_to_int(marker) == _TWO_PASS_HEADER_MAGIC
+        else:
+            is_marked = False
+        if is_marked:
+            restricted = pass2_coordinates[:-_TWO_PASS_MARKER_BITS]
+            mn2 = max(1, int(np.ceil(np.log2(len(restricted) + 1))))
+            extension_coordinates = restricted[-(
+                _EXTENDED_HEADER_BITS + _TWO_PASS_MARKER_BITS
+            ):]
+            extension_rows, extension_cols = extension_coordinates.T
+            extension = (
+                watermarked[extension_rows, extension_cols] & np.uint16(1)
+            ).tolist()
+            method_id = _bits_to_int(extension[64:66])
+            method = {value: key for key, value in _METHOD_IDS.items()}.get(method_id)
+            if method == "baseline":
+                pass2_restored, pass2_payload, pass2_meta = _extract_baseline_two_pass(
+                    watermarked, restricted, mn2
+                )
+            else:
+                pass2_restored, pass2_payload, pass2_meta = _extract_extended_uint16(
+                    watermarked, restricted, mn2, extension, parity=1
+                )
+            marker_restore = extension[
+                _EXTENDED_HEADER_BITS:
+                _EXTENDED_HEADER_BITS + _TWO_PASS_MARKER_BITS
+            ]
+            pass2_restored[marker_rows, marker_cols] = (
+                (pass2_restored[marker_rows, marker_cols] & np.uint16(0xFFFE))
+                | np.asarray(marker_restore, dtype=np.uint16)
+            )
+            pass1_restored, pass1_payload, pass1_meta = extract_uint16(
+                pass2_restored, parity=0, two_pass=False
+            )
+            combined_payload = np.concatenate((pass1_payload, pass2_payload)).astype(
+                np.uint8, copy=False
+            )
+            combined = HdrExtractMetadata(
+                payload_size=int(combined_payload.size),
+                location_map_size=(
+                    int(pass1_meta.location_map_size) + int(pass2_meta.location_map_size)
+                ),
+                header_size=int(pass1_meta.header_size) + int(pass2_meta.header_size),
+                method=pass2_meta.method,
+                threshold_negative=pass2_meta.threshold_negative,
+                threshold_positive=pass2_meta.threshold_positive,
+                ordering_mode=pass2_meta.ordering_mode,
+                two_pass=True,
+                pass_payload_sizes=(
+                    int(pass1_payload.size),
+                    int(pass2_payload.size),
+                ),
+            )
+            return pass1_restored, combined_payload, combined
 
     restored = np.array(watermarked, dtype=np.uint16, copy=True)
     prediction = predict_four_orthogonal(watermarked)
