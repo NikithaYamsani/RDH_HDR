@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from typing import Iterable
 import zlib
@@ -20,7 +20,9 @@ from .integer_predictor import (
 MAX_UINT16 = 65535
 _EXTENDED_HEADER_MAGIC = 0xD6B71F9A2C4E8053
 _EXTENDED_HEADER_BITS = 64 + 2 + 8 + 8
-_METHOD_IDS = {"enc": 1, "enc_gt": 2}
+_TWO_PASS_HEADER_MAGIC = 0xA71C5E39D82F6B04
+_TWO_PASS_MARKER_BITS = 64
+_METHOD_IDS = {"baseline": 0, "enc": 1, "enc_gt": 2}
 
 
 class HdrCapacityError(ValueError):
@@ -42,6 +44,9 @@ class HdrEmbedMetadata:
     location_map: np.ndarray
     method: str = "baseline"
     ordering_mode: str = "raster"
+    two_pass: bool = False
+    pass_payload_sizes: tuple[int, int] = (0, 0)
+    pass_metadata: tuple[object, ...] = ()
 
 
 def validate_payload(payload: Iterable[int], payload_size: int | None = None) -> np.ndarray:
@@ -107,6 +112,23 @@ def _extended_header_bits(method: str, threshold_negative: int, threshold_positi
     )
 
 
+def _two_pass_extended_header_bits(
+    method: str,
+    threshold_negative: int,
+    threshold_positive: int,
+    marker_restoration_bits: list[int],
+) -> list[int]:
+    if len(marker_restoration_bits) != _TWO_PASS_MARKER_BITS:
+        raise ValueError("Two-pass marker restoration block must contain 64 bits")
+    return (
+        _int_to_bits(_TWO_PASS_HEADER_MAGIC, 64)
+        + _int_to_bits(_METHOD_IDS[method], 2)
+        + _int_to_bits(abs(threshold_negative), 8)
+        + _int_to_bits(threshold_positive, 8)
+        + marker_restoration_bits
+    )
+
+
 def _threshold_transform(
     values: np.ndarray,
     predictions: np.ndarray,
@@ -143,6 +165,7 @@ def _build_ordered_plan(
     method: str,
     threshold_negative: int,
     threshold_positive: int,
+    two_pass_marker: bool = False,
 ) -> dict[str, object] | None:
     ordered_values = values[order]
     ordered_predictions = predictions[order]
@@ -175,7 +198,11 @@ def _build_ordered_plan(
     boundary_map = (underflow | overflow).astype(np.uint8)
     inverse_order = np.empty(order.size, dtype=np.int64)
     inverse_order[order] = np.arange(order.size, dtype=np.int64)
-    fixed_header_size = 5 * mn + _EXTENDED_HEADER_BITS
+    fixed_header_size = (
+        5 * mn + _EXTENDED_HEADER_BITS + _TWO_PASS_MARKER_BITS
+        if two_pass_marker
+        else 5 * mn + _EXTENDED_HEADER_BITS
+    )
     if fixed_header_size > order.size:
         raise HdrCapacityError("Extended header exceeds the available parity region")
     potential = ~boundary_map.astype(bool)
@@ -296,6 +323,7 @@ def _embed_ordered_uint16(
     payload_bits: np.ndarray,
     parity: int,
     method: str,
+    two_pass_marker: bool = False,
 ) -> tuple[np.ndarray, HdrEmbedMetadata]:
     original = np.array(carrier, dtype=np.uint16, copy=True)
     watermarked = original.copy()
@@ -303,6 +331,15 @@ def _embed_ordered_uint16(
     coordinates = embeddable_coordinates(original.shape, parity)
     if coordinates.size == 0:
         raise HdrCapacityError("No embeddable pixels with the selected chessboard parity")
+    if two_pass_marker:
+        if coordinates.size <= _TWO_PASS_MARKER_BITS:
+            raise HdrCapacityError("Insufficient parity pixels for the two-pass marker")
+        marker_coordinates = coordinates[-_TWO_PASS_MARKER_BITS:]
+        marker_restore = (
+            original[marker_coordinates[:, 0], marker_coordinates[:, 1]]
+            & np.uint16(1)
+        ).astype(np.uint8).tolist()
+        coordinates = coordinates[:-_TWO_PASS_MARKER_BITS]
 
     order = enc_order(original, coordinates)
     rows, cols = coordinates.T
@@ -314,7 +351,7 @@ def _embed_ordered_uint16(
     if method == "enc":
         selected_plan = _build_ordered_plan(
             values, predictions, coordinates, order, payload_bits.size, mn,
-            method, 0, 0,
+            method, 0, 0, two_pass_marker,
         )
     else:
         for negative, positive in (
@@ -324,7 +361,7 @@ def _embed_ordered_uint16(
         ):
             plan = _build_ordered_plan(
                 values, predictions, coordinates, order, payload_bits.size, mn,
-                method, negative, positive,
+                method, negative, positive, two_pass_marker,
             )
             if plan is not None:
                 cost = _threshold_cost(
@@ -360,7 +397,7 @@ def _embed_ordered_uint16(
                         continue
                     plan = _build_ordered_plan(
                         values, predictions, coordinates, order, payload_bits.size,
-                        mn, method, negative, positive,
+                        mn, method, negative, positive, two_pass_marker,
                     )
                     if plan is not None:
                         cost = _threshold_cost(
@@ -406,11 +443,23 @@ def _embed_ordered_uint16(
         + _int_to_bits(selected_plan["number1"], mn)
         + _int_to_bits(selected_plan["number0"], mn)
     )
-    header = (
-        list(map_bits)
-        + fixed_header
-        + _extended_header_bits(method, threshold_negative, threshold_positive)
-    )
+    if two_pass_marker:
+        header = (
+            list(map_bits)
+            + fixed_header
+            + _two_pass_extended_header_bits(
+                method,
+                threshold_negative,
+                threshold_positive,
+                marker_restore,
+            )
+        )
+    else:
+        header = (
+            list(map_bits)
+            + fixed_header
+            + _extended_header_bits(method, threshold_negative, threshold_positive)
+        )
     if len(header) != n_extract:
         raise RuntimeError("Internal extended header size mismatch")
     watermarked[tail_rows, tail_cols] = (
@@ -448,6 +497,14 @@ def _embed_ordered_uint16(
             raise RuntimeError("ENC-GT expansion crossed uint16 bounds")
         watermarked[selected_rows, selected_cols] = marked_values.astype(np.uint16)
 
+    if two_pass_marker:
+        marker_bits = _int_to_bits(_TWO_PASS_HEADER_MAGIC, _TWO_PASS_MARKER_BITS)
+        marker_rows, marker_cols = marker_coordinates.T
+        watermarked[marker_rows, marker_cols] = (
+            (watermarked[marker_rows, marker_cols] & np.uint16(0xFFFE))
+            | np.asarray(marker_bits, dtype=np.uint16)
+        )
+
     if not np.array_equal(order, enc_order(watermarked, coordinates)):
         raise RuntimeError("ENC order changed after embedding")
     if np.any(watermarked < 0) or np.any(watermarked > MAX_UINT16):
@@ -475,11 +532,135 @@ def _embed_ordered_uint16(
     )
 
 
+def _embed_baseline_two_pass(
+   carrier: np.ndarray,
+   payload_bits: np.ndarray,
+   parity: int,
+) -> tuple[np.ndarray, HdrEmbedMetadata]:
+   original = np.array(carrier, dtype=np.uint16, copy=True)
+   watermarked = original.copy()
+   full_coordinates = embeddable_coordinates(original.shape, parity)
+   if full_coordinates.size <= _TWO_PASS_MARKER_BITS:
+       raise HdrCapacityError("Insufficient parity pixels for the two-pass marker")
+   marker_coordinates = full_coordinates[-_TWO_PASS_MARKER_BITS:]
+   marker_restore = (
+       original[marker_coordinates[:, 0], marker_coordinates[:, 1]]
+       & np.uint16(1)
+   ).astype(np.uint8).tolist()
+   coordinates = full_coordinates[:-_TWO_PASS_MARKER_BITS]
+   if coordinates.size == 0:
+       raise HdrCapacityError("No embeddable pixels remain after reserving the marker")
+
+   prediction = predict_four_orthogonal(original)
+   mn = max(1, int(np.ceil(np.log2(len(coordinates) + 1))))
+   rows, cols = coordinates.T
+   values = original[rows, cols].astype(np.int64)
+   predictions = prediction[rows, cols].astype(np.int64)
+   expanded_zero = predictions + 2 * (values - predictions)
+   expanded_one = expanded_zero + 1
+   underflow_mask = (expanded_zero < 0) | (expanded_one < 0)
+   overflow_mask = (expanded_zero > MAX_UINT16) | (expanded_one > MAX_UINT16)
+   boundary_map = (underflow_mask | overflow_mask).astype(np.uint8)
+
+   base_fixed = 5 * mn
+   ext_fixed = base_fixed + _EXTENDED_HEADER_BITS + _TWO_PASS_MARKER_BITS
+   active_map = boundary_map.copy()
+   map_bits, number0, number1 = compress_location_map(active_map)
+   n_extract = ext_fixed + len(map_bits)
+   active_map[-n_extract:] = 1
+   map_bits, number0, number1 = compress_location_map(active_map)
+   n_extract = ext_fixed + len(map_bits)
+   if n_extract > len(coordinates):
+       raise HdrCapacityError("Two-pass baseline header exceeds the parity region")
+
+   tail_start = len(coordinates) - n_extract
+   eligible_indices = np.flatnonzero(active_map[:tail_start] == 0)
+   sequence_size = n_extract + payload_bits.size
+   if eligible_indices.size < sequence_size:
+       raise HdrCapacityError(
+           f"Insufficient capacity: need {sequence_size} embeddable/header bits, "
+           f"but only {eligible_indices.size} are available"
+       )
+
+   tail_coordinates = coordinates[tail_start:]
+   tail_rows, tail_cols = tail_coordinates.T
+   original_tail_lsbs = (
+       original[tail_rows, tail_cols] & np.uint16(1)
+   ).astype(np.uint8)
+   fixed_header = (
+       _int_to_bits(len(map_bits), mn)
+       + _int_to_bits(payload_bits.size, mn)
+       + _int_to_bits(n_extract, mn)
+       + _int_to_bits(number1, mn)
+       + _int_to_bits(number0, mn)
+   )
+   header = (
+       list(map_bits)
+       + fixed_header
+       + _two_pass_extended_header_bits(
+           "baseline", 0, 0, marker_restore
+       )
+   )
+   if len(header) != n_extract:
+       raise RuntimeError("Internal two-pass baseline header size mismatch")
+   watermarked[tail_rows, tail_cols] = (
+       (original[tail_rows, tail_cols] & np.uint16(0xFFFE))
+       | np.asarray(header, dtype=np.uint16)
+   )
+
+   sequence = np.concatenate((original_tail_lsbs, payload_bits.astype(np.uint8)))
+   data_indices = eligible_indices[:sequence.size]
+   data_rows, data_cols = coordinates[data_indices].T
+   data_predictions = predictions[data_indices]
+   data_values = values[data_indices]
+   expanded = data_predictions + 2 * (data_values - data_predictions) + sequence.astype(np.int64)
+   if np.any(expanded < 0) or np.any(expanded > MAX_UINT16):
+       raise RuntimeError("Baseline expansion crossed uint16 bounds")
+   watermarked[data_rows, data_cols] = expanded.astype(np.uint16)
+
+   marker_rows, marker_cols = marker_coordinates.T
+   marker_bits = _int_to_bits(_TWO_PASS_HEADER_MAGIC, _TWO_PASS_MARKER_BITS)
+   watermarked[marker_rows, marker_cols] = (
+       (watermarked[marker_rows, marker_cols] & np.uint16(0xFFFE))
+       | np.asarray(marker_bits, dtype=np.uint16)
+   )
+   if not np.array_equal(
+       embeddable_coordinates(watermarked.shape, parity),
+       full_coordinates,
+   ):
+       raise RuntimeError("Two-pass marker changed parity coordinates")
+   if np.any(watermarked < 0) or np.any(watermarked > MAX_UINT16):
+       raise RuntimeError("Invalid uint16 value in marked carrier")
+
+   errors = values - predictions
+   error_counts = {
+       int(value): int(count)
+       for value, count in zip(*np.unique(errors, return_counts=True))
+   }
+   return watermarked, HdrEmbedMetadata(
+       payload_size=int(payload_bits.size),
+       capacity=max(0, int(eligible_indices.size) - n_extract),
+       mn=mn,
+       threshold_positive=0,
+       threshold_negative=0,
+       location_map_size=len(map_bits),
+       header_size=n_extract,
+       overflow_count=int(np.count_nonzero(overflow_mask)),
+       underflow_count=int(np.count_nonzero(underflow_mask)),
+       prediction_error_distribution=error_counts,
+       location_map=active_map.copy(),
+       method="baseline",
+       ordering_mode="raster",
+       two_pass=True,
+   )
+
+
 def embed_uint16(
     carrier: np.ndarray,
     payload: Iterable[int],
     parity: int = 0,
     method: str = "baseline",
+    two_pass: bool = False,
 ) -> tuple[np.ndarray, HdrEmbedMetadata]:
     if carrier.dtype != np.uint16:
         raise ValueError("Carrier must use uint16")
@@ -491,6 +672,99 @@ def embed_uint16(
         raise ValueError("Method must be 'baseline', 'enc', or 'enc_gt'")
 
     payload_bits = validate_payload(payload)
+    if two_pass:
+        total_size = int(payload_bits.size)
+        def try_pass1(size: int) -> tuple[np.ndarray, HdrEmbedMetadata] | None:
+            try:
+                return embed_uint16(
+                    carrier,
+                    payload_bits[:size].tolist(),
+                    parity=0,
+                    method=method,
+                    two_pass=False,
+                )
+            except HdrCapacityError:
+                return None
+
+        target_pass1 = total_size // 2
+        best = try_pass1(target_pass1)
+        best_size = target_pass1
+        if best is None:
+            best = try_pass1(0)
+            if best is None:
+                raise HdrCapacityError(
+                    "Pass 1 cannot store its header and location map"
+                )
+            best_size = 0
+            low, high = 1, target_pass1 - 1
+            for _ in range(8):
+                if low > high:
+                    break
+                mid = (low + high) // 2
+                attempt = try_pass1(mid)
+                if attempt is not None:
+                    best = attempt
+                    best_size = mid
+                    low = mid + 1
+                else:
+                    high = mid - 1
+
+        pass1_marked, pass1_metadata = best
+        pass1_size = best_size
+
+        remaining = payload_bits[pass1_size:]
+        if remaining.size == 0:
+            return pass1_marked, replace(
+                pass1_metadata,
+                two_pass=False,
+                pass_payload_sizes=(pass1_size, 0),
+                pass_metadata=(pass1_metadata,),
+            )
+        if method == "baseline":
+            pass2_marked, pass2_metadata = _embed_baseline_two_pass(
+                pass1_marked, remaining, parity=1
+            )
+        else:
+            pass2_marked, pass2_metadata = _embed_ordered_uint16(
+                pass1_marked, remaining, parity=1, method=method,
+                two_pass_marker=True,
+            )
+        pass1_payload_sizes = (pass1_size, int(remaining.size))
+        combined = HdrEmbedMetadata(
+            payload_size=total_size,
+            capacity=max(0, int(pass2_metadata.capacity)),
+            mn=pass2_metadata.mn,
+            threshold_positive=pass2_metadata.threshold_positive,
+            threshold_negative=pass2_metadata.threshold_negative,
+            location_map_size=(
+                int(pass1_metadata.location_map_size if pass1_metadata else 0)
+                + int(pass2_metadata.location_map_size)
+            ),
+            header_size=(
+                int(pass1_metadata.header_size if pass1_metadata else 0)
+                + int(pass2_metadata.header_size)
+            ),
+            overflow_count=(
+                int(pass1_metadata.overflow_count if pass1_metadata else 0)
+                + int(pass2_metadata.overflow_count)
+            ),
+            underflow_count=(
+                int(pass1_metadata.underflow_count if pass1_metadata else 0)
+                + int(pass2_metadata.underflow_count)
+            ),
+            prediction_error_distribution=pass2_metadata.prediction_error_distribution,
+            location_map=pass2_metadata.location_map,
+            method=method,
+            ordering_mode="enc" if method != "baseline" else "raster",
+            two_pass=True,
+            pass_payload_sizes=pass1_payload_sizes,
+            pass_metadata=(
+                pass1_metadata,
+                pass2_metadata,
+            ),
+        )
+        return pass2_marked, combined
+
     if method != "baseline":
         return _embed_ordered_uint16(carrier, payload_bits, parity, method)
     payload_size = int(payload_bits.size)

@@ -55,3 +55,126 @@ def test_compare_methods_writes_metrics_and_exact_recovery_flags(tmp_path):
 
     with pytest.raises(FileExistsError):
         run_compare(dataset_dir, report_dir, payload_sizes=(64,))
+
+
+def _write_half_exr(path, value, channel_names=("Y",)):
+    channels = {
+        name: np.full((128, 128), value, dtype=np.float16)
+        for name in channel_names
+    }
+    exr = OpenEXR.File(
+        {"type": OpenEXR.scanlineimage, "compression": OpenEXR.NO_COMPRESSION},
+        channels,
+    )
+    exr.write(str(path))
+
+
+def test_compare_filters_images_and_payloads_and_reports_both_pass_modes(tmp_path):
+    dataset_dir = tmp_path / "datasets"
+    dataset_dir.mkdir()
+    _write_half_exr(dataset_dir / "first.exr", 1.0)
+    _write_half_exr(dataset_dir / "second.exr", 2.0, ("R", "G"))
+
+    report = run_compare(
+        dataset_dir=dataset_dir,
+        report_dir=tmp_path / "filtered",
+        payload_sizes=(64, 128),
+        image_names=("second.exr",),
+        channel_names=("R",),
+        methods=("enc",),
+    )
+    assert len(report["rows"]) == 2
+    assert {row["image"] for row in report["rows"]} == {"second.exr"}
+    assert {row["channel"] for row in report["rows"]} == {"R"}
+    assert {row["method"] for row in report["rows"]} == {"enc"}
+    assert {row["payload_size"] for row in report["rows"]} == {64, 128}
+    assert {row["two_pass"] for row in report["rows"]} == {False}
+
+    report = run_compare(
+        dataset_dir=dataset_dir,
+        report_dir=tmp_path / "both_pass_modes",
+        payload_sizes=(64,),
+        image_names=("second.exr",),
+        two_pass=True,
+        channel_names=("R",),
+        methods=("enc",),
+    )
+    assert len(report["rows"]) == 2
+    assert {row["image"] for row in report["rows"]} == {"second.exr"}
+    assert {row["channel"] for row in report["rows"]} == {"R"}
+    assert {row["method"] for row in report["rows"]} == {"enc"}
+    assert {row["payload_size"] for row in report["rows"]} == {64}
+    assert {row["two_pass"] for row in report["rows"]} == {False, True}
+
+
+def test_compare_rejects_missing_image_names_before_embedding(tmp_path, monkeypatch):
+    dataset_dir = tmp_path / "datasets"
+    dataset_dir.mkdir()
+    _write_half_exr(dataset_dir / "present.exr", 1.0)
+
+    def fail_if_embedded(*args, **kwargs):
+        raise AssertionError("Embedding should not start for missing image names")
+
+    monkeypatch.setattr("experiments.hdr_embedding.run_compare.embed_uint16", fail_if_embedded)
+    with pytest.raises(FileNotFoundError, match="missing.exr"):
+        run_compare(
+            dataset_dir=dataset_dir,
+            report_dir=tmp_path / "reports",
+            payload_sizes=(64,),
+            image_names=("present.exr", "missing.exr"),
+        )
+    assert not (tmp_path / "reports").exists()
+
+
+def test_compare_reports_unreadable_exr_instead_of_skipping_or_crashing(tmp_path):
+    dataset_dir = tmp_path / "datasets"
+    dataset_dir.mkdir()
+    (dataset_dir / "broken.exr").write_text("not an EXR file", encoding="utf-8")
+
+    report = run_compare(
+        dataset_dir=dataset_dir,
+        report_dir=tmp_path / "reports",
+        payload_sizes=(64,),
+    )
+    assert len(report["rows"]) == 1
+    assert report["rows"][0]["image"] == "broken.exr"
+    assert report["rows"][0]["status"] == "read_error"
+    assert report["rows"][0]["error"]
+    assert report["rows"][0]["two_pass"] is False
+
+
+def test_compare_flushes_completed_rows_to_csv_and_stdout(tmp_path, monkeypatch, capsys):
+    import experiments.hdr_embedding.run_compare as compare
+
+    dataset_dir = tmp_path / "datasets"
+    dataset_dir.mkdir()
+    _write_half_exr(dataset_dir / "synthetic.exr", 1.0)
+    original_embed = compare.embed_uint16
+    calls = 0
+
+    def fail_second_row(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("interrupt after first row")
+        return original_embed(*args, **kwargs)
+
+    monkeypatch.setattr(compare, "embed_uint16", fail_second_row)
+    report_dir = tmp_path / "reports"
+    with pytest.raises(RuntimeError, match="interrupt"):
+        run_compare(
+            dataset_dir=dataset_dir,
+            report_dir=report_dir,
+            payload_sizes=(64, 128),
+            methods=("baseline",),
+        )
+
+    with (report_dir / "compare_methods.csv").open(
+        "r", newline="", encoding="utf-8"
+    ) as handle:
+        rows = list(csv.DictReader(handle))
+    assert len(rows) == 1
+    assert rows[0]["payload_size"] == "64"
+    output = capsys.readouterr().out
+    assert "synthetic.exr channel=Y method=baseline" in output
+    assert "payload=64 seconds=" in output
