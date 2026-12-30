@@ -1,5 +1,8 @@
 import csv
 import json
+import subprocess
+import sys
+from pathlib import Path
 
 import numpy as np
 import OpenEXR
@@ -33,6 +36,7 @@ def test_compare_methods_writes_metrics_and_exact_recovery_flags(tmp_path):
     }
     for row in report["rows"]:
         assert row["status"] == "success"
+        assert row["side_information_bits"] == 0
         assert row["exact_image_recovery"] is True
         assert row["exact_message_recovery"] is True
         assert row["embedding_time_seconds"] >= 0
@@ -206,3 +210,61 @@ def test_compare_flushes_completed_rows_to_csv_and_stdout(tmp_path, monkeypatch,
     output = capsys.readouterr().out
     assert "synthetic.exr channel=Y method=baseline" in output
     assert "payload=64 seconds=" in output
+
+
+def test_compare_cnn_predictor_reports_side_information_and_rejects_two_pass(tmp_path):
+    dataset_dir = tmp_path / "datasets"
+    dataset_dir.mkdir()
+    _write_half_exr(dataset_dir / "synthetic.exr", 1.0)
+
+    report = run_compare(
+        dataset_dir=dataset_dir,
+        report_dir=tmp_path / "cnn",
+        payload_sizes=(64,),
+        image_names=("synthetic.exr",),
+        channel_names=("Y",),
+        methods=("enc",),
+        predictor="cnn",
+    )
+    row = report["rows"][0]
+    assert row["status"] == "success"
+    assert row["side_information_bits"] == 8
+    assert row["exact_image_recovery"] is True
+    assert row["exact_message_recovery"] is True
+    with (tmp_path / "cnn" / "compare_methods.csv").open(
+        "r", newline="", encoding="utf-8"
+    ) as handle:
+        csv_row = next(csv.DictReader(handle))
+    assert csv_row["side_information_bits"] == "8"
+
+    with pytest.raises(ValueError, match="does not support two-pass"):
+        run_compare(
+            dataset_dir=dataset_dir,
+            report_dir=tmp_path / "cnn_two_pass",
+            payload_sizes=(64,),
+            methods=("enc",),
+            two_pass=True,
+            predictor="cnn",
+        )
+    assert not (tmp_path / "cnn_two_pass").exists()
+
+
+def test_compare_cli_rejects_cnn_with_two_pass():
+    repo_root = Path(__file__).resolve().parents[2]
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "experiments.hdr_embedding.run_compare",
+            "--predictor",
+            "cnn",
+            "--two-pass",
+        ],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 2
+    assert "--predictor cnn cannot be used with --two-pass" in result.stderr
