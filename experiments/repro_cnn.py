@@ -548,10 +548,33 @@ def run_roundtrip(
                 marked,
                 extract_predictions,
             )
+        message_array = np.asarray(message).reshape(-1)
+        extracted_array = np.asarray(extracted).reshape(-1)
+        compared_bits = min(message_array.size, extracted_array.size)
+        message_bit_errors = min(
+            int(message_array.size),
+            np.count_nonzero(
+                message_array[:compared_bits] != extracted_array[:compared_bits]
+            )
+            + abs(message_array.size - extracted_array.size),
+        )
+        original_image = np.asarray(image)
+        restored_image = np.asarray(restored)
+        image_pixel_mismatches = (
+            int(np.count_nonzero(restored_image != original_image))
+            if restored_image.shape == original_image.shape
+            else int(original_image.size)
+        )
         return {
             "status": "success",
-            "exact_image_recovery": bool(np.array_equal(restored, image)),
-            "exact_message_recovery": bool(np.array_equal(extracted, message)),
+            "exact_image_recovery": bool(
+                np.array_equal(restored_image, original_image)
+            ),
+            "exact_message_recovery": bool(
+                np.array_equal(extracted_array, message_array)
+            ),
+            "message_bit_errors": message_bit_errors,
+            "image_pixel_mismatches": image_pixel_mismatches,
         }
     except Exception as exc:
         return {
@@ -587,6 +610,8 @@ def row_base(image_name: str, payload_size: int, seed: int, metadata: dict) -> d
         "exact_message_recovery": "",
         "status": "",
         "reason": "",
+        "message_bit_errors": "",
+        "image_pixel_mismatches": "",
     }
 
 
