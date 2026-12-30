@@ -28,21 +28,46 @@ def set_child_thread_environment(thread_mode: str) -> None:
 
 
 def numpy_blas_description() -> str:
-    import numpy as np
+    try:
+        import numpy as np
 
-    config = np.__config__.show(mode="dicts")
-    libraries = []
-    for section in config.get("Build Dependencies", []):
-        for key, value in section.items():
-            if key.lower() in ("name", "dependency"):
-                continue
-            if isinstance(value, str):
-                libraries.append(value)
-    for section in config.get("Build dependencies", []):
-        for key, value in section.items():
-            if isinstance(value, str):
-                libraries.append(value)
-    return ";".join(sorted(set(libraries)))[:500] or "unknown"
+        config = np.__config__.show(mode="dicts")
+        libraries = []
+
+        def handle_section(section):
+            if isinstance(section, str):
+                if section.strip():
+                    libraries.append(section.strip())
+                return
+            if isinstance(section, dict):
+                for key, value in section.items():
+                    if key.lower() in ("name", "dependency"):
+                        continue
+                    if isinstance(value, str) and value.strip():
+                        libraries.append(value.strip())
+                name = section.get("name")
+                if isinstance(name, str) and name.strip():
+                    libraries.append(name.strip())
+
+        if isinstance(config, dict):
+            for section_name in ("Build Dependencies", "Build dependencies"):
+                sections = config.get(section_name, [])
+                if isinstance(sections, str):
+                    handle_section(sections)
+                elif isinstance(sections, dict):
+                    handle_section(sections)
+                elif isinstance(sections, (list, tuple)):
+                    for section in sections:
+                        handle_section(section)
+
+        text = ";".join(sorted(set(libraries))).strip()
+        result = text[:500] if text else "unknown"
+        print(f"BLAS: {result}", flush=True)
+        return result
+    except Exception as exc:
+        result = "unknown"
+        print(f"BLAS: {result} ({type(exc).__name__})", flush=True)
+        return result
 
 
 def load_image(image_path: Path):
@@ -52,7 +77,10 @@ def load_image(image_path: Path):
     image = cv2.imread(str(image_path), cv2.IMREAD_GRAYSCALE)
     if image is None:
         raise RuntimeError(f"Unable to read {image_path}")
-    if image.shape != (512, 512):
+    if os.environ.get("REPRO_CNN_ALLOW_TINY") == "1":
+        if len(image.shape) != 2 or image.shape[0] < 3 or image.shape[1] < 3:
+            raise RuntimeError(f"{image_path.name} is too small: {image.shape}")
+    elif image.shape != (512, 512):
         raise RuntimeError(
             f"{image_path.name} is {image.shape}, expected (512, 512)"
         )
@@ -283,10 +311,16 @@ def run_child_condition(
     output_dir.mkdir(parents=True, exist_ok=True)
     selected_names = json.loads(os.environ.get("REPRO_CNN_IMAGES", "[]"))
     child_images = tuple(selected_names) if selected_names else IMAGE_NAMES
+    passes = (
+        (0,)
+        if os.environ.get("REPRO_CNN_PASSES") == "0"
+        else (0, 1)
+    )
+    image_dir = Path(os.environ.get("REPRO_CNN_IMAGE_DIR", str(IMAGE_DIR)))
     for image_name in child_images:
-        image = load_image(IMAGE_DIR / image_name)
+        image = load_image(image_dir / image_name)
         stem = image_name[:-4]
-        for pass_number in (0, 1):
+        for pass_number in passes:
             step_started = time.perf_counter()
             print(
                 f"starting prediction {image_name} pass={pass_number} "
@@ -376,16 +410,20 @@ def launch_child(
         f"seconds={time.perf_counter() - child_started:.3f}",
         flush=True,
     )
+    report_dir.mkdir(parents=True, exist_ok=True)
+    child_log = report_dir / f"child_{condition}.log"
+    child_log.write_text(result.stderr, encoding="utf-8")
+    stderr_tail = result.stderr[-3000:]
     if result.returncode != 0:
         return {
             "status": "skipped",
-            "reason": f"child process failed: {result.stderr.strip()[:300]}",
+            "reason": f"child process failed:\n{stderr_tail}",
         }, condition_dir
     metadata_path = condition_dir / "metadata.json"
     if not metadata_path.exists():
         return {
             "status": "skipped",
-            "reason": "child process did not save metadata",
+            "reason": "child process did not save metadata:\n" + stderr_tail,
         }, condition_dir
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     return {"status": "ok", "metadata": metadata}, condition_dir

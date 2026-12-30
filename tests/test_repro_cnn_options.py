@@ -1,10 +1,15 @@
 from pathlib import Path
+import os
+import subprocess
+import sys
 
 import numpy as np
+import cv2
 
 from experiments.repro_cnn import (
     REPORT_DIR,
     build_arg_parser,
+    numpy_blas_description,
     parse_sample_numpy,
     resolve_run_options,
 )
@@ -57,3 +62,44 @@ def test_vectorized_parse_sample_matches_original_loop():
             original = cv2.rotate(original, cv2.ROTATE_90_CLOCKWISE)
         vectorized = parse_sample_numpy(image, pass_number)
         assert np.array_equal(vectorized, original)
+
+
+def test_numpy_blas_description_is_safe_and_prints(capsys):
+    description = numpy_blas_description()
+    assert isinstance(description, str)
+    assert description
+    assert "BLAS:" in capsys.readouterr().out
+
+
+def test_tiny_torch_cpu_child_exits_zero(tmp_path):
+    image_dir = tmp_path / "images"
+    image_dir.mkdir()
+    tiny = np.full((32, 32), 128, dtype=np.uint8)
+    cv2.imwrite(str(image_dir / "tiny.bmp"), tiny)
+
+    child_output = tmp_path / "child_output"
+    env = os.environ.copy()
+    env["REPRO_CNN_ALLOW_TINY"] = "1"
+    env["REPRO_CNN_PASSES"] = "0"
+    env["REPRO_CNN_IMAGES"] = '["tiny.bmp"]'
+    env["REPRO_CNN_IMAGE_DIR"] = str(image_dir)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "experiments.repro_cnn",
+            "--child-condition",
+            "torch_cpu",
+            "--child-thread-mode",
+            "default",
+            "--child-output",
+            str(child_output),
+        ],
+        cwd=str(Path(__file__).resolve().parents[1]),
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stderr[-3000:]
