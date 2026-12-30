@@ -41,6 +41,30 @@ def cnn_bias_from_cover(
     return int(np.clip(bias, 0, CNN_BIAS_MAX))
 
 
+def confidence_scores_uint16(
+    carrier: np.ndarray,
+    parity: int = 0,
+) -> np.ndarray:
+    """Return unbiased CNN/four-neighbour disagreement for embeddable pixels."""
+    if carrier.dtype != np.uint16 or carrier.ndim != 2:
+        raise ValueError("Carrier must be a two-dimensional uint16 array")
+    if parity not in (0, 1):
+        raise ValueError("Parity must be 0 or 1")
+
+    coordinates = embeddable_coordinates(carrier.shape, parity)
+    if coordinates.size == 0:
+        return np.empty(0, dtype=np.int64)
+
+    from src.ps5.hdr_cnn import predict_hdr_numba_raw
+
+    cnn_prediction = predict_hdr_numba_raw(carrier, pass_number=parity)
+    four_prediction = predict_four_orthogonal(carrier)
+    rows, cols = coordinates.T
+    cnn_values = cnn_prediction[rows, cols].astype(np.int64)
+    four_values = four_prediction[rows, cols].astype(np.int64)
+    return np.abs(cnn_values - four_values)
+
+
 def predict_uint16(
     carrier: np.ndarray,
     *,
