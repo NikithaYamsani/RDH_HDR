@@ -15,6 +15,7 @@ from .integer_predictor import (
     enc_order,
     predict_four_orthogonal,
 )
+from .predictor import CNN_BIAS_BITS, predict_uint16
 
 
 MAX_UINT16 = 65535
@@ -166,6 +167,7 @@ def _build_ordered_plan(
     threshold_negative: int,
     threshold_positive: int,
     two_pass_marker: bool = False,
+    cnn_bias_bits: int = 0,
 ) -> dict[str, object] | None:
     ordered_values = values[order]
     ordered_predictions = predictions[order]
@@ -202,7 +204,7 @@ def _build_ordered_plan(
         5 * mn + _EXTENDED_HEADER_BITS + _TWO_PASS_MARKER_BITS
         if two_pass_marker
         else 5 * mn + _EXTENDED_HEADER_BITS
-    )
+    ) + cnn_bias_bits
     if fixed_header_size > order.size:
         raise HdrCapacityError("Extended header exceeds the available parity region")
     potential = ~boundary_map.astype(bool)
@@ -324,10 +326,16 @@ def _embed_ordered_uint16(
     parity: int,
     method: str,
     two_pass_marker: bool = False,
+    predictor: str = "four",
 ) -> tuple[np.ndarray, HdrEmbedMetadata]:
     original = np.array(carrier, dtype=np.uint16, copy=True)
     watermarked = original.copy()
-    prediction = predict_four_orthogonal(original)
+    prediction, cnn_bias = predict_uint16(
+        original,
+        predictor=predictor,
+        parity=parity,
+    )
+    cnn_bias_bits = CNN_BIAS_BITS if predictor == "cnn" else 0
     coordinates = embeddable_coordinates(original.shape, parity)
     if coordinates.size == 0:
         raise HdrCapacityError("No embeddable pixels with the selected chessboard parity")
@@ -351,7 +359,7 @@ def _embed_ordered_uint16(
     if method == "enc":
         selected_plan = _build_ordered_plan(
             values, predictions, coordinates, order, payload_bits.size, mn,
-            method, 0, 0, two_pass_marker,
+            method, 0, 0, two_pass_marker, cnn_bias_bits,
         )
     else:
         for negative, positive in (
@@ -361,7 +369,7 @@ def _embed_ordered_uint16(
         ):
             plan = _build_ordered_plan(
                 values, predictions, coordinates, order, payload_bits.size, mn,
-                method, negative, positive, two_pass_marker,
+                method, negative, positive, two_pass_marker, cnn_bias_bits,
             )
             if plan is not None:
                 cost = _threshold_cost(
@@ -397,7 +405,7 @@ def _embed_ordered_uint16(
                         continue
                     plan = _build_ordered_plan(
                         values, predictions, coordinates, order, payload_bits.size,
-                        mn, method, negative, positive, two_pass_marker,
+                        mn, method, negative, positive, two_pass_marker, cnn_bias_bits,
                     )
                     if plan is not None:
                         cost = _threshold_cost(
@@ -443,10 +451,16 @@ def _embed_ordered_uint16(
         + _int_to_bits(selected_plan["number1"], mn)
         + _int_to_bits(selected_plan["number0"], mn)
     )
+    cnn_bias_header = (
+        _int_to_bits(int(cnn_bias), CNN_BIAS_BITS)
+        if cnn_bias is not None
+        else []
+    )
     if two_pass_marker:
         header = (
             list(map_bits)
             + fixed_header
+            + cnn_bias_header
             + _two_pass_extended_header_bits(
                 method,
                 threshold_negative,
@@ -458,6 +472,7 @@ def _embed_ordered_uint16(
         header = (
             list(map_bits)
             + fixed_header
+            + cnn_bias_header
             + _extended_header_bits(method, threshold_negative, threshold_positive)
         )
     if len(header) != n_extract:
@@ -661,6 +676,8 @@ def embed_uint16(
     parity: int = 0,
     method: str = "baseline",
     two_pass: bool = False,
+    *,
+    predictor: str = "four",
 ) -> tuple[np.ndarray, HdrEmbedMetadata]:
     if carrier.dtype != np.uint16:
         raise ValueError("Carrier must use uint16")
@@ -670,6 +687,12 @@ def embed_uint16(
         raise ValueError("Parity must be 0 or 1")
     if method not in ("baseline", "enc", "enc_gt"):
         raise ValueError("Method must be 'baseline', 'enc', or 'enc_gt'")
+    if predictor not in ("four", "cnn"):
+        raise ValueError("Predictor must be 'four' or 'cnn'")
+    if predictor == "cnn" and method == "baseline":
+        raise ValueError("predictor='cnn' is supported only with method='enc' or 'enc_gt'")
+    if predictor == "cnn" and two_pass:
+        raise ValueError("predictor='cnn' does not support two_pass=True")
 
     payload_bits = validate_payload(payload)
     if two_pass:
@@ -766,7 +789,13 @@ def embed_uint16(
         return pass2_marked, combined
 
     if method != "baseline":
-        return _embed_ordered_uint16(carrier, payload_bits, parity, method)
+        return _embed_ordered_uint16(
+            carrier,
+            payload_bits,
+            parity,
+            method,
+            predictor=predictor,
+        )
     payload_size = int(payload_bits.size)
     original = np.array(carrier, dtype=np.uint16, copy=True)
     watermarked = np.array(carrier, dtype=np.uint16, copy=True)

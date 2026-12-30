@@ -6,6 +6,7 @@ import sys
 import numpy as np
 import cv2
 
+import experiments.repro_cnn as repro_cnn
 from experiments.repro_cnn import (
     IMAGE_DIR,
     REPORT_DIR,
@@ -125,3 +126,34 @@ def test_tiny_one_pass_torch_to_numpy_roundtrip_is_not_skipped():
     )
 
     assert outcome["status"] != "skipped", outcome.get("reason", "")
+    assert outcome["message_bit_errors"] == 0
+    assert outcome["image_pixel_mismatches"] == 0
+
+
+def test_roundtrip_reports_mismatch_counts(monkeypatch):
+    image = np.zeros((2, 2), dtype=np.float64)
+    restored = image.copy()
+    restored[0, 0] = 1
+    restored[1, 1] = 1
+    extracted = np.array([1, 1, 0], dtype=np.uint8)
+    monkeypatch.setattr(
+        repro_cnn,
+        "embed_one_pass_with_predictions",
+        lambda image, message, predictions: image.copy(),
+    )
+    monkeypatch.setattr(
+        repro_cnn,
+        "extract_one_pass_with_predictions",
+        lambda marked, predictions: (restored, extracted),
+    )
+
+    outcome = run_roundtrip(
+        image,
+        np.array([0, 1, 1, 0], dtype=np.uint8),
+        {0: np.zeros_like(image)},
+        {0: np.zeros_like(image)},
+        one_pass=True,
+    )
+
+    assert outcome["message_bit_errors"] == 3
+    assert outcome["image_pixel_mismatches"] == 2
