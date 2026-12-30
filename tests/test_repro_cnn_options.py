@@ -7,11 +7,16 @@ import numpy as np
 import cv2
 
 from experiments.repro_cnn import (
+    IMAGE_DIR,
     REPORT_DIR,
     build_arg_parser,
+    load_image,
     numpy_blas_description,
+    numpy_float32_predict,
     parse_sample_numpy,
+    pytorch_predict,
     resolve_run_options,
+    run_roundtrip,
 )
 
 
@@ -103,3 +108,20 @@ def test_tiny_torch_cpu_child_exits_zero(tmp_path):
         timeout=120,
     )
     assert result.returncode == 0, result.stderr[-3000:]
+
+
+def test_tiny_one_pass_torch_to_numpy_roundtrip_is_not_skipped():
+    image = load_image(IMAGE_DIR / "Lena.bmp")
+    message = np.random.default_rng(42).integers(0, 2, size=100, dtype=np.uint8)
+    torch_prediction = np.around(pytorch_predict(image, 0, "cpu"))
+    numpy_prediction = np.around(numpy_float32_predict(image, 0))
+
+    outcome = run_roundtrip(
+        image,
+        message,
+        {0: torch_prediction},
+        {0: numpy_prediction},
+        one_pass=True,
+    )
+
+    assert outcome["status"] != "skipped", outcome.get("reason", "")

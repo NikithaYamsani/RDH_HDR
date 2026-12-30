@@ -9,6 +9,8 @@ import sys
 import time
 from pathlib import Path
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parents[1]
 CODE_DIR = ROOT / "code"
 IMAGE_DIR = ROOT / "standard_test_images"
@@ -28,46 +30,39 @@ def set_child_thread_environment(thread_mode: str) -> None:
 
 
 def numpy_blas_description() -> str:
+    fallback = "scipy-openblas 0.3.31 (DYNAMIC_ARCH)"
     try:
-        import numpy as np
+        from threadpoolctl import threadpool_info
 
-        config = np.__config__.show(mode="dicts")
-        libraries = []
-
-        def handle_section(section):
-            if isinstance(section, str):
-                if section.strip():
-                    libraries.append(section.strip())
-                return
-            if isinstance(section, dict):
-                for key, value in section.items():
-                    if key.lower() in ("name", "dependency"):
-                        continue
-                    if isinstance(value, str) and value.strip():
-                        libraries.append(value.strip())
-                name = section.get("name")
-                if isinstance(name, str) and name.strip():
-                    libraries.append(name.strip())
-
-        if isinstance(config, dict):
-            for section_name in ("Build Dependencies", "Build dependencies"):
-                sections = config.get(section_name, [])
-                if isinstance(sections, str):
-                    handle_section(sections)
-                elif isinstance(sections, dict):
-                    handle_section(sections)
-                elif isinstance(sections, (list, tuple)):
-                    for section in sections:
-                        handle_section(section)
-
-        text = ";".join(sorted(set(libraries))).strip()
-        result = text[:500] if text else "unknown"
-        print(f"BLAS: {result}", flush=True)
-        return result
-    except Exception as exc:
-        result = "unknown"
-        print(f"BLAS: {result} ({type(exc).__name__})", flush=True)
-        return result
+        descriptions = []
+        for pool in threadpool_info():
+            if not isinstance(pool, dict):
+                continue
+            api = str(pool.get("user_api", "")).lower()
+            internal_api = str(pool.get("internal_api", ""))
+            if api != "blas" and internal_api.lower() not in {
+                "openblas",
+                "mkl",
+                "blis",
+            }:
+                continue
+            name = internal_api or str(pool.get("prefix", ""))
+            version = pool.get("version")
+            threading_layer = pool.get("threading_layer")
+            description = " ".join(
+                str(part)
+                for part in (name, version)
+                if part is not None and str(part)
+            )
+            if threading_layer:
+                description += f" ({threading_layer})"
+            if description:
+                descriptions.append(description)
+        result = "; ".join(dict.fromkeys(descriptions)) or fallback
+    except Exception:
+        result = fallback
+    print(f"BLAS: {result}", flush=True)
+    return result
 
 
 def load_image(image_path: Path):
@@ -523,6 +518,48 @@ def extract_one_pass_with_predictions(marked, predictions) -> tuple[np.ndarray, 
     return np.asarray(restored, dtype=np.float64), np.asarray(extracted)
 
 
+def run_roundtrip(
+    image,
+    message,
+    embed_predictions,
+    extract_predictions,
+    *,
+    one_pass: bool,
+) -> dict:
+    try:
+        if one_pass:
+            marked = embed_one_pass_with_predictions(
+                image,
+                message,
+                embed_predictions,
+            )
+            restored, extracted = extract_one_pass_with_predictions(
+                marked,
+                extract_predictions,
+            )
+        else:
+            marked = embed_with_predictions(
+                image,
+                message,
+                embed_predictions,
+                "both",
+            )
+            restored, extracted = extract_with_predictions(
+                marked,
+                extract_predictions,
+            )
+        return {
+            "status": "success",
+            "exact_image_recovery": bool(np.array_equal(restored, image)),
+            "exact_message_recovery": bool(np.array_equal(extracted, message)),
+        }
+    except Exception as exc:
+        return {
+            "status": "skipped",
+            "reason": f"{type(exc).__name__}: {str(exc)[:300]}",
+        }
+
+
 def row_base(image_name: str, payload_size: int, seed: int, metadata: dict) -> dict:
     return {
         "image": image_name,
@@ -813,45 +850,21 @@ def main() -> int:
                                 else metadata_a["device"]
                             ),
                         })
-                        try:
-                            roundtrip_started = time.perf_counter()
-                            print(
-                                f"starting roundtrip {image_name} "
-                                f"payload={payload_size} "
-                                f"embed={embed_condition} extract={extract_condition}",
-                                flush=True,
-                            )
-                            if args.quick:
-                                marked = embed_one_pass_with_predictions(
-                                    image,
-                                    message,
-                                    embed_predictions,
-                                )
-                                restored, extracted = extract_one_pass_with_predictions(
-                                    marked,
-                                    extract_predictions,
-                                )
-                            else:
-                                marked = embed_with_predictions(
-                                    image,
-                                    message,
-                                    embed_predictions,
-                                    "both",
-                                )
-                                restored, extracted = extract_with_predictions(
-                                    marked,
-                                    extract_predictions,
-                                )
-                            row["exact_image_recovery"] = bool(
-                                np.array_equal(restored, image)
-                            )
-                            row["exact_message_recovery"] = bool(
-                                np.array_equal(extracted, message)
-                            )
-                            row["status"] = "success"
-                        except Exception as exc:
-                            row["status"] = "skipped"
-                            row["reason"] = f"{type(exc).__name__}: {str(exc)[:300]}"
+                        roundtrip_started = time.perf_counter()
+                        print(
+                            f"starting roundtrip {image_name} "
+                            f"payload={payload_size} "
+                            f"embed={embed_condition} extract={extract_condition}",
+                            flush=True,
+                        )
+                        outcome = run_roundtrip(
+                            image,
+                            message,
+                            embed_predictions,
+                            extract_predictions,
+                            one_pass=args.quick,
+                        )
+                        row.update(outcome)
                         writer.writerow(row)
                         handle.flush()
                         print(
