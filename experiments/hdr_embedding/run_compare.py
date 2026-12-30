@@ -57,6 +57,7 @@ def _base_row(
     channel: str,
     method: str,
     payload_size: int,
+    side_information_bits: int = 0,
 ) -> dict:
     return {
         "image": image,
@@ -66,6 +67,7 @@ def _base_row(
         "method": method,
         "ordering_mode": "raster" if method == "baseline" else "enc",
         "payload_size": payload_size,
+        "side_information_bits": side_information_bits,
         "payload_capacity": None,
         "total_capacity": None,
         "threshold_negative": None,
@@ -101,15 +103,23 @@ def run_compare(
     image_names: Iterable[str] | None = None,
     channel_names: Iterable[str] | None = None,
     methods: Iterable[str] | None = None,
+    predictor: str = "four",
 ) -> dict:
     rows = []
     dataset_dir = Path(dataset_dir)
     report_dir = Path(report_dir)
     payload_sizes = tuple(int(size) for size in payload_sizes)
     selected_methods = tuple(METHODS if methods is None else methods)
+    if predictor not in ("four", "cnn"):
+        raise ValueError("Predictor must be 'four' or 'cnn'")
+    if predictor == "cnn" and two_pass:
+        raise ValueError("predictor='cnn' does not support two-pass runs")
     invalid_methods = sorted(set(selected_methods) - set(METHODS))
     if invalid_methods:
         raise ValueError(f"Unsupported method(s): {', '.join(invalid_methods)}")
+    if predictor == "cnn" and "baseline" in selected_methods:
+        raise ValueError("predictor='cnn' supports only methods 'enc' and 'enc_gt'")
+    side_information_bits = 8 if predictor == "cnn" else 0
     selected_channels = None if channel_names is None else set(channel_names)
     available_images = {
         path.name: path for path in sorted(dataset_dir.glob("*.exr"))
@@ -139,6 +149,7 @@ def run_compare(
 
     def record_row(row: dict, started: float | None = None) -> None:
         elapsed = 0.0 if started is None else time.perf_counter() - started
+        row.setdefault("side_information_bits", side_information_bits)
         rows.append(row)
         with output_csv.open("a", newline="", encoding="utf-8") as handle:
             writer = csv.DictWriter(handle, fieldnames=fields)
@@ -196,7 +207,7 @@ def run_compare(
                     for pass_mode in pass_modes:
                         row = _base_row(
                             exr_path.name, width, height, channel_name, method,
-                            int(payload_size),
+                            int(payload_size), side_information_bits,
                         )
                         row_started = time.perf_counter()
                         row["two_pass"] = pass_mode
@@ -222,6 +233,7 @@ def run_compare(
                             marked_carrier, metadata = embed_uint16(
                                 carrier, payload, parity=0, method=method,
                                 two_pass=pass_mode,
+                                predictor=predictor,
                             )
                         except HdrCapacityError as exc:
                             row["embedding_time_seconds"] = time.perf_counter() - started
@@ -234,7 +246,10 @@ def run_compare(
                         marked_half = mapped_uint16_to_half(marked_carrier)
                         started = time.perf_counter()
                         restored_carrier, extracted_payload, extraction_metadata = extract_uint16(
-                            marked_carrier, parity=0, two_pass=pass_mode
+                            marked_carrier,
+                            parity=0,
+                            two_pass=pass_mode,
+                            predictor=predictor,
                         )
                         row["extraction_time_seconds"] = time.perf_counter() - started
                         restored_half = mapped_uint16_to_half(restored_carrier)
@@ -308,6 +323,11 @@ def run_compare(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--two-pass", action="store_true")
+    parser.add_argument(
+        "--predictor",
+        choices=("four", "cnn"),
+        default="four",
+    )
     parser.add_argument("--images", nargs="+")
     parser.add_argument("--channels", nargs="+")
     parser.add_argument("--methods", nargs="+", choices=METHODS)
@@ -318,6 +338,12 @@ if __name__ == "__main__":
         default=REPORT_DIR,
     )
     args = parser.parse_args()
+    if args.predictor == "cnn" and args.two_pass:
+        parser.error("--predictor cnn cannot be used with --two-pass")
+    if args.predictor == "cnn" and (
+        args.methods is None or "baseline" in args.methods
+    ):
+        parser.error("--predictor cnn requires --methods enc and/or enc_gt")
     print(json.dumps(
         _safe_json(run_compare(
             report_dir=args.report_dir,
@@ -326,6 +352,7 @@ if __name__ == "__main__":
             image_names=args.images,
             channel_names=args.channels,
             methods=args.methods,
+            predictor=args.predictor,
         )),
         indent=2,
         allow_nan=False,

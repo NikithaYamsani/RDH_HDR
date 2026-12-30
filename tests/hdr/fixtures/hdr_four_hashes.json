@@ -1,0 +1,109 @@
+{
+  "hash_format": 1,
+  "entries": [
+    {
+      "dataset": "synthetic_512",
+      "shape": [
+        512,
+        512
+      ],
+      "method": "enc",
+      "two_pass": false,
+      "payload_size": 10000,
+      "payload_seed": 20261230,
+      "marked_carrier_sha256": "ca91fe9c8d855e5319a562d3517fd5600e06b3d23437fc8f886f5d16b04c9be1",
+      "metadata_sha256": "6b07ef64278eb4f3a5fc3d3d6925c535d745917efb05851ffedc680c7c269b2e"
+    },
+    {
+      "dataset": "synthetic_512",
+      "shape": [
+        512,
+        512
+      ],
+      "method": "enc",
+      "two_pass": true,
+      "payload_size": 10000,
+      "payload_seed": 20261230,
+      "marked_carrier_sha256": "f146bed533b07aa2d238d5fba0d3ea38df32ccde9a2ff23eab0c67e7c84bea04",
+      "metadata_sha256": "880e12852f656fdb59246aae2d9bf3070fea13902eef3895e37da5a0d1fc986a"
+    },
+    {
+      "dataset": "synthetic_512",
+      "shape": [
+        512,
+        512
+      ],
+      "method": "enc_gt",
+      "two_pass": false,
+      "payload_size": 10000,
+      "payload_seed": 20261230,
+      "marked_carrier_sha256": "0bea5496d8860e312932f5e79d5ca4f16a97340daa085f85e4b69ed78f2105d6",
+      "metadata_sha256": "5665e2c2144e6c2a70a23b77adee751868a3737f6dda9c83048f881c532cdab6"
+    },
+    {
+      "dataset": "synthetic_512",
+      "shape": [
+        512,
+        512
+      ],
+      "method": "enc_gt",
+      "two_pass": true,
+      "payload_size": 10000,
+      "payload_seed": 20261230,
+      "marked_carrier_sha256": "49436893878ad20cfb3e5971c0f89547afbf039a3701705a756aa077b5011dd2",
+      "metadata_sha256": "c2a4e62bfe1aaa50d94c959d61f5ea07b455e5654d6e5d1bbfb44013baf7178f"
+    },
+    {
+      "dataset": "LuxoDoubleChecker_R_top_left_512",
+      "shape": [
+        512,
+        512
+      ],
+      "method": "enc",
+      "two_pass": false,
+      "payload_size": 10000,
+      "payload_seed": 20261230,
+      "marked_carrier_sha256": "b4e9cc1405b1d2bbc4d7207240f6f3b232554cc3d7fe88dddfb09ce6d2323862",
+      "metadata_sha256": "70f2dbffed2111acf3bf29f43972a08927e2903a9902694d04fef666032fcaeb"
+    },
+    {
+      "dataset": "LuxoDoubleChecker_R_top_left_512",
+      "shape": [
+        512,
+        512
+      ],
+      "method": "enc",
+      "two_pass": true,
+      "payload_size": 10000,
+      "payload_seed": 20261230,
+      "marked_carrier_sha256": "a7ec0690f4a7b46d6ede8bb52c6d08ee6c46f377b0f567245dd86b052064b758",
+      "metadata_sha256": "c13837cb237877dc3e0d57f626d27b4bfefbfc60ec06cd72e5b43b910fc5324a"
+    },
+    {
+      "dataset": "LuxoDoubleChecker_R_top_left_512",
+      "shape": [
+        512,
+        512
+      ],
+      "method": "enc_gt",
+      "two_pass": false,
+      "payload_size": 10000,
+      "payload_seed": 20261230,
+      "marked_carrier_sha256": "9bfcd8353f1f016fb580fcf0a08fd9e3dc04862745fae5883ab044e0721a7d0a",
+      "metadata_sha256": "c59baa03c9906de61f18f5076837eb9a603b411db37d4974eb14821dcbda4ee1"
+    },
+    {
+      "dataset": "LuxoDoubleChecker_R_top_left_512",
+      "shape": [
+        512,
+        512
+      ],
+      "method": "enc_gt",
+      "two_pass": true,
+      "payload_size": 10000,
+      "payload_seed": 20261230,
+      "marked_carrier_sha256": "15278d1fed3f7fc5f33814b5df448c80d6cb39cb9d70dd33d16cae625ab30c17",
+      "metadata_sha256": "9309a2d671c411924c89436971499ab96ccf9042383eb5141c01a360effc428a"
+    }
+  ]
+}

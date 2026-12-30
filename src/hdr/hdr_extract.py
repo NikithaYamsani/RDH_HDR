@@ -21,6 +21,7 @@ from .hdr_embed import (
     _TWO_PASS_MARKER_BITS,
     _METHOD_IDS,
 )
+from .predictor import CNN_BIAS_BITS, predict_uint16
 
 
 class HdrHeaderError(ValueError):
@@ -178,6 +179,7 @@ def _extract_extended_uint16(
     mn: int,
     extension: list[int],
     parity: int,
+    predictor: str = "four",
 ) -> tuple[np.ndarray, np.ndarray, HdrExtractMetadata]:
     pointer = 64
     method_id = _bits_to_int(extension[pointer:pointer + 2])
@@ -188,13 +190,15 @@ def _extract_extended_uint16(
     method = {value: key for key, value in _METHOD_IDS.items()}.get(method_id)
     if method not in ("baseline", "enc", "enc_gt"):
         raise HdrHeaderError("Unsupported ordered embedding method")
+    if predictor == "cnn" and method == "baseline":
+        raise HdrHeaderError("predictor='cnn' is unsupported for method='baseline'")
 
     is_two_pass = _bits_to_int(extension[:64]) == _TWO_PASS_HEADER_MAGIC
     fixed_header_size = (
         5 * mn + _EXTENDED_HEADER_BITS + _TWO_PASS_MARKER_BITS
         if is_two_pass
         else 5 * mn + _EXTENDED_HEADER_BITS
-    )
+    ) + (CNN_BIAS_BITS if predictor == "cnn" else 0)
     if fixed_header_size > len(coordinates):
         raise HdrHeaderError("Extended header size exceeds parity region")
     rows, cols = coordinates.T
@@ -248,7 +252,24 @@ def _extract_extended_uint16(
 
     ordered_coordinates = coordinates[order]
     data_coordinates = ordered_coordinates[embedding_order_indices]
-    predictions = predict_four_orthogonal(watermarked)
+    if predictor == "cnn":
+        bias_coordinates = coordinates[
+            -(_EXTENDED_HEADER_BITS + CNN_BIAS_BITS):-_EXTENDED_HEADER_BITS
+        ]
+        if bias_coordinates.shape[0] != CNN_BIAS_BITS:
+            raise HdrHeaderError("CNN bias byte is missing from the extended header")
+        bias_rows, bias_cols = bias_coordinates.T
+        cnn_bias = _bits_to_int(
+            (watermarked[bias_rows, bias_cols] & np.uint16(1)).tolist()
+        )
+        predictions, _ = predict_uint16(
+            watermarked,
+            predictor="cnn",
+            parity=parity,
+            cnn_bias=cnn_bias,
+        )
+    else:
+        predictions = predict_four_orthogonal(watermarked)
     data_rows, data_cols = data_coordinates.T
     marked_values = watermarked[data_rows, data_cols].astype(np.int64)
     predicted_values = predictions[data_rows, data_cols].astype(np.int64)
@@ -334,6 +355,8 @@ def extract_uint16(
     watermarked: np.ndarray,
     parity: int = 0,
     two_pass: bool | None = None,
+    *,
+    predictor: str = "four",
 ) -> tuple[np.ndarray, np.ndarray, HdrExtractMetadata]:
     if watermarked.dtype != np.uint16:
         raise ValueError("Watermarked carrier must use uint16")
@@ -341,8 +364,12 @@ def extract_uint16(
         raise ValueError("Carrier must be a two-dimensional array")
     if parity not in (0, 1):
         raise ValueError("Parity must be 0 or 1")
+    if predictor not in ("four", "cnn"):
+        raise ValueError("Predictor must be 'four' or 'cnn'")
+    if predictor == "cnn" and two_pass is True:
+        raise ValueError("predictor='cnn' does not support two_pass=True")
 
-    if two_pass is not False:
+    if two_pass is not False or predictor == "cnn":
         pass2_coordinates = embeddable_coordinates(watermarked.shape, 1)
         if pass2_coordinates.size >= _TWO_PASS_MARKER_BITS:
             marker_coordinates = pass2_coordinates[-_TWO_PASS_MARKER_BITS:]
@@ -354,6 +381,8 @@ def extract_uint16(
         else:
             is_marked = False
         if is_marked:
+            if predictor == "cnn":
+                raise HdrHeaderError("predictor='cnn' does not support two-pass headers")
             restricted = pass2_coordinates[:-_TWO_PASS_MARKER_BITS]
             mn2 = max(1, int(np.ceil(np.log2(len(restricted) + 1))))
             extension_coordinates = restricted[-(
@@ -371,7 +400,12 @@ def extract_uint16(
                 )
             else:
                 pass2_restored, pass2_payload, pass2_meta = _extract_extended_uint16(
-                    watermarked, restricted, mn2, extension, parity=1
+                    watermarked,
+                    restricted,
+                    mn2,
+                    extension,
+                    parity=1,
+                    predictor=predictor,
                 )
             marker_restore = extension[
                 _EXTENDED_HEADER_BITS:
@@ -382,7 +416,10 @@ def extract_uint16(
                 | np.asarray(marker_restore, dtype=np.uint16)
             )
             pass1_restored, pass1_payload, pass1_meta = extract_uint16(
-                pass2_restored, parity=0, two_pass=False
+                pass2_restored,
+                parity=0,
+                two_pass=False,
+                predictor=predictor,
             )
             combined_payload = np.concatenate((pass1_payload, pass2_payload)).astype(
                 np.uint8, copy=False
@@ -419,8 +456,15 @@ def extract_uint16(
     ).tolist()
     if _bits_to_int(extension[:64]) == _EXTENDED_HEADER_MAGIC:
         return _extract_extended_uint16(
-            watermarked, coordinates, mn, extension, parity
+            watermarked,
+            coordinates,
+            mn,
+            extension,
+            parity,
+            predictor=predictor,
         )
+    if predictor == "cnn":
+        raise HdrHeaderError("predictor='cnn' requires an enc or enc_gt extended header")
 
     fixed_header_size = 5 * mn
     if fixed_header_size > len(coordinates):
