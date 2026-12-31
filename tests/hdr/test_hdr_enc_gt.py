@@ -285,3 +285,16 @@ def test_enc_gt_rejects_payload_larger_than_capacity():
     payload = np.ones(10_000, dtype=np.uint8)
     with pytest.raises(HdrCapacityError):
         embed_uint16(carrier, payload, method="enc_gt")
+BAR_HARBOR = Path(__file__).resolve().parents[2] / "datasets" / "hdr" / "BarHarborPresunrise.exr"
+
+
+@pytest.mark.skipif(not BAR_HARBOR.exists(), reason="dataset not present")
+@pytest.mark.parametrize("method", ["enc", "enc_gt"])
+def test_ordered_header_size_settles_on_bar_harbor_b(method):
+    exr = OpenEXR.File(str(BAR_HARBOR), separate_channels=True)
+    carrier = half_to_mapped_uint16(exr.channels()["B"].pixels)
+    payload = np.random.default_rng(7).integers(0, 2, size=10_000, dtype=np.uint8)
+    marked, metadata = embed_uint16(carrier, payload, method=method)
+    restored, extracted, _ = extract_uint16(marked)
+    assert np.array_equal(restored, carrier)
+    assert np.array_equal(extracted, payload)
