@@ -15,7 +15,12 @@ from .integer_predictor import (
     enc_order,
     predict_four_orthogonal,
 )
-from .predictor import CNN_BIAS_BITS, predict_uint16
+from .predictor import (
+    CNN_BIAS_BITS,
+    _predict_cnn_uint16_with_raw,
+    confidence_order_uint16,
+    predict_uint16,
+)
 
 
 MAX_UINT16 = 65535
@@ -327,14 +332,22 @@ def _embed_ordered_uint16(
     method: str,
     two_pass_marker: bool = False,
     predictor: str = "four",
+    ordering_mode: str = "enc",
 ) -> tuple[np.ndarray, HdrEmbedMetadata]:
     original = np.array(carrier, dtype=np.uint16, copy=True)
     watermarked = original.copy()
-    prediction, cnn_bias = predict_uint16(
-        original,
-        predictor=predictor,
-        parity=parity,
-    )
+    confidence_prediction = None
+    if ordering_mode == "confidence":
+        prediction, cnn_bias, confidence_prediction = _predict_cnn_uint16_with_raw(
+            original,
+            parity,
+        )
+    else:
+        prediction, cnn_bias = predict_uint16(
+            original,
+            predictor=predictor,
+            parity=parity,
+        )
     cnn_bias_bits = CNN_BIAS_BITS if predictor == "cnn" else 0
     coordinates = embeddable_coordinates(original.shape, parity)
     if coordinates.size == 0:
@@ -349,7 +362,14 @@ def _embed_ordered_uint16(
         ).astype(np.uint8).tolist()
         coordinates = coordinates[:-_TWO_PASS_MARKER_BITS]
 
-    order = enc_order(original, coordinates)
+    if ordering_mode == "confidence":
+        order = confidence_order_uint16(
+            original,
+            parity,
+            _cnn_prediction=confidence_prediction,
+        )
+    else:
+        order = enc_order(original, coordinates)
     rows, cols = coordinates.T
     values = original[rows, cols].astype(np.int64)
     predictions = prediction[rows, cols].astype(np.int64)
@@ -520,8 +540,19 @@ def _embed_ordered_uint16(
             | np.asarray(marker_bits, dtype=np.uint16)
         )
 
-    if not np.array_equal(order, enc_order(watermarked, coordinates)):
-        raise RuntimeError("ENC order changed after embedding")
+    watermarked_order = (
+        confidence_order_uint16(
+            watermarked,
+            parity,
+            _cnn_prediction=confidence_prediction,
+        )
+        if ordering_mode == "confidence"
+        else enc_order(watermarked, coordinates)
+    )
+    if not np.array_equal(order, watermarked_order):
+        if ordering_mode == "enc":
+            raise RuntimeError("ENC order changed after embedding")
+        raise RuntimeError("Confidence order changed after embedding")
     if np.any(watermarked < 0) or np.any(watermarked > MAX_UINT16):
         raise RuntimeError("Invalid uint16 value in watermarked carrier")
 
@@ -543,7 +574,7 @@ def _embed_ordered_uint16(
         prediction_error_distribution=error_counts,
         location_map=active_map.copy(),
         method=method,
-        ordering_mode="enc",
+        ordering_mode=ordering_mode,
     )
 
 
@@ -678,6 +709,7 @@ def embed_uint16(
     two_pass: bool = False,
     *,
     predictor: str = "four",
+    ordering_mode: str = "enc",
 ) -> tuple[np.ndarray, HdrEmbedMetadata]:
     if carrier.dtype != np.uint16:
         raise ValueError("Carrier must use uint16")
@@ -693,6 +725,12 @@ def embed_uint16(
         raise ValueError("predictor='cnn' is supported only with method='enc' or 'enc_gt'")
     if predictor == "cnn" and two_pass:
         raise ValueError("predictor='cnn' does not support two_pass=True")
+    if ordering_mode not in ("enc", "confidence"):
+        raise ValueError("Ordering mode must be 'enc' or 'confidence'")
+    if ordering_mode == "confidence" and predictor != "cnn":
+        raise ValueError("ordering_mode='confidence' requires predictor='cnn'")
+    if ordering_mode == "confidence" and two_pass:
+        raise ValueError("ordering_mode='confidence' does not support two_pass=True")
 
     payload_bits = validate_payload(payload)
     if two_pass:
@@ -795,6 +833,7 @@ def embed_uint16(
             parity,
             method,
             predictor=predictor,
+            ordering_mode=ordering_mode,
         )
     payload_size = int(payload_bits.size)
     original = np.array(carrier, dtype=np.uint16, copy=True)

@@ -21,7 +21,12 @@ from .hdr_embed import (
     _TWO_PASS_MARKER_BITS,
     _METHOD_IDS,
 )
-from .predictor import CNN_BIAS_BITS, predict_uint16
+from .predictor import (
+    CNN_BIAS_BITS,
+    _predict_cnn_uint16_with_raw,
+    confidence_order_uint16,
+    predict_uint16,
+)
 
 
 class HdrHeaderError(ValueError):
@@ -180,6 +185,7 @@ def _extract_extended_uint16(
     extension: list[int],
     parity: int,
     predictor: str = "four",
+    ordering_mode: str = "enc",
 ) -> tuple[np.ndarray, np.ndarray, HdrExtractMetadata]:
     pointer = 64
     method_id = _bits_to_int(extension[pointer:pointer + 2])
@@ -192,6 +198,8 @@ def _extract_extended_uint16(
         raise HdrHeaderError("Unsupported ordered embedding method")
     if predictor == "cnn" and method == "baseline":
         raise HdrHeaderError("predictor='cnn' is unsupported for method='baseline'")
+    if ordering_mode == "confidence" and method == "baseline":
+        raise HdrHeaderError("ordering_mode='confidence' is unsupported for method='baseline'")
 
     is_two_pass = _bits_to_int(extension[:64]) == _TWO_PASS_HEADER_MAGIC
     fixed_header_size = (
@@ -232,7 +240,30 @@ def _extract_extended_uint16(
     location_bits = (
         watermarked[location_rows, location_cols] & np.uint16(1)
     ).tolist()
-    order = enc_order(watermarked, coordinates)
+    confidence_prediction = None
+    cached_predictions = None
+    if ordering_mode == "confidence":
+        bias_coordinates = coordinates[
+            -(_EXTENDED_HEADER_BITS + CNN_BIAS_BITS):-_EXTENDED_HEADER_BITS
+        ]
+        if bias_coordinates.shape[0] != CNN_BIAS_BITS:
+            raise HdrHeaderError("CNN bias byte is missing from the extended header")
+        bias_rows, bias_cols = bias_coordinates.T
+        cnn_bias = _bits_to_int(
+            (watermarked[bias_rows, bias_cols] & np.uint16(1)).tolist()
+        )
+        cached_predictions, _, confidence_prediction = _predict_cnn_uint16_with_raw(
+            watermarked,
+            parity,
+            cnn_bias=cnn_bias,
+        )
+        order = confidence_order_uint16(
+            watermarked,
+            parity,
+            _cnn_prediction=confidence_prediction,
+        )
+    else:
+        order = enc_order(watermarked, coordinates)
     inverse_order = np.empty(order.size, dtype=np.int64)
     inverse_order[order] = np.arange(order.size, dtype=np.int64)
     raster_header_indices = np.arange(
@@ -252,7 +283,9 @@ def _extract_extended_uint16(
 
     ordered_coordinates = coordinates[order]
     data_coordinates = ordered_coordinates[embedding_order_indices]
-    if predictor == "cnn":
+    if ordering_mode == "confidence":
+        predictions = cached_predictions
+    elif predictor == "cnn":
         bias_coordinates = coordinates[
             -(_EXTENDED_HEADER_BITS + CNN_BIAS_BITS):-_EXTENDED_HEADER_BITS
         ]
@@ -347,7 +380,7 @@ def _extract_extended_uint16(
         method=method,
         threshold_negative=threshold_negative,
         threshold_positive=threshold_positive,
-        ordering_mode="enc",
+        ordering_mode=ordering_mode,
     )
 
 
@@ -357,6 +390,7 @@ def extract_uint16(
     two_pass: bool | None = None,
     *,
     predictor: str = "four",
+    ordering_mode: str = "enc",
 ) -> tuple[np.ndarray, np.ndarray, HdrExtractMetadata]:
     if watermarked.dtype != np.uint16:
         raise ValueError("Watermarked carrier must use uint16")
@@ -366,6 +400,10 @@ def extract_uint16(
         raise ValueError("Parity must be 0 or 1")
     if predictor not in ("four", "cnn"):
         raise ValueError("Predictor must be 'four' or 'cnn'")
+    if ordering_mode not in ("enc", "confidence"):
+        raise ValueError("Ordering mode must be 'enc' or 'confidence'")
+    if ordering_mode == "confidence" and predictor != "cnn":
+        raise ValueError("ordering_mode='confidence' requires predictor='cnn'")
     if predictor == "cnn" and two_pass is True:
         raise ValueError("predictor='cnn' does not support two_pass=True")
 
@@ -406,6 +444,7 @@ def extract_uint16(
                     extension,
                     parity=1,
                     predictor=predictor,
+                    ordering_mode=ordering_mode,
                 )
             marker_restore = extension[
                 _EXTENDED_HEADER_BITS:
@@ -420,6 +459,7 @@ def extract_uint16(
                 parity=0,
                 two_pass=False,
                 predictor=predictor,
+                ordering_mode=ordering_mode,
             )
             combined_payload = np.concatenate((pass1_payload, pass2_payload)).astype(
                 np.uint8, copy=False
@@ -462,6 +502,7 @@ def extract_uint16(
             extension,
             parity,
             predictor=predictor,
+            ordering_mode=ordering_mode,
         )
     if predictor == "cnn":
         raise HdrHeaderError("predictor='cnn' requires an enc or enc_gt extended header")
