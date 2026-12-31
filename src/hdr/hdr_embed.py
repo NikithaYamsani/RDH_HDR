@@ -220,6 +220,7 @@ def _build_ordered_plan(
 
     n_extract = fixed_header_size + len(_compress_ordered_location_map(boundary_map)[0])
     seen_sizes: set[int] = set()
+    cycling = False
     available_count = 0
     fits = False
     for _ in range(32):
@@ -266,8 +267,14 @@ def _build_ordered_plan(
             if not fits:
                 return None
             break
-        if new_size in seen_sizes:
-            raise HdrCapacityError("Could not stabilize the ordered header size")
+        cycling = cycling or new_size in seen_sizes
+        if cycling and new_size < n_extract:
+            # The size is bouncing: pad up to the larger value. zlib ignores
+            # zero bits after the end of its stream, so the decoder is unchanged.
+            map_bits = list(map_bits) + [0] * (n_extract - new_size)
+            if not fits:
+                return None
+            break
         seen_sizes.add(n_extract)
         n_extract = new_size
     else:

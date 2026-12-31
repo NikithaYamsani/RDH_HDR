@@ -9411,3 +9411,4 @@ embedding_psnr_delta,Peppers.bmp,,,,,,,,,,spread4,10000,11234,,-0.00408586802447
 embedding,yacht.bmp,,,,,,,,,,spread4_float_torch_cpu,10000,11234,59.93247953791247,,True,True,,,,,,13.475088500417769,success,
 embedding,yacht.bmp,,,,,,,,,,spread4_integer_numba,10000,11234,59.92445978641493,,True,True,,,,,,54.38400149997324,success,
 embedding_psnr_delta,yacht.bmp,,,,,,,,,,spread4,10000,11234,,-0.008019751497542416,,,,,,,,,success,
+numba_benchmark,Lena.bmp,0,,,,,,,,,integer_numba,,,,,,,4,,,,,8.16235260013491,success,warm JIT; threads=4; HDR area ratio=37.547; estimated HDR seconds/pass=306.468
