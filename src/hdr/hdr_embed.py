@@ -18,7 +18,9 @@ from .integer_predictor import (
 from .predictor import (
     CNN_BIAS_BITS,
     _predict_cnn_uint16_with_raw,
+    confidence_allocation_bits,
     confidence_order_uint16,
+    confidence_scores_uint16,
     predict_uint16,
 )
 
@@ -293,6 +295,166 @@ def _build_ordered_plan(
     }
 
 
+def _allocation_scale(widths: np.ndarray) -> np.ndarray:
+    return np.left_shift(np.int64(1), np.asarray(widths, dtype=np.int64))
+
+
+def _confidence_expansion_limits(
+    predictions: np.ndarray,
+    errors: np.ndarray,
+    widths: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Reject a pixel unless every chunk in its width fits in uint16."""
+    scale = _allocation_scale(widths)
+    start = predictions.astype(np.int64, copy=False) + errors.astype(np.int64, copy=False) * scale
+    end = start + scale - 1
+    active = np.asarray(widths, dtype=np.int64) > 0
+    return active & (start < 0), active & (end > MAX_UINT16)
+
+
+def _select_allocation_prefix(
+    active_map: np.ndarray,
+    widths: np.ndarray,
+    sequence_size: int,
+) -> tuple[np.ndarray, int]:
+    """Return embedding-region indices whose full widths cover sequence_size bits."""
+    widths = np.asarray(widths, dtype=np.int64)
+    usable = (np.asarray(active_map) == 0) & (widths > 0)
+    weights = np.where(usable, widths, np.int64(0)).astype(np.int64, copy=False)
+    if weights.size == 0:
+        return np.empty(0, dtype=np.int64), 0
+    prefix = np.cumsum(weights)
+    available = int(prefix[-1])
+    if sequence_size <= 0 or available < sequence_size:
+        return np.empty(0, dtype=np.int64), available
+    previous = prefix - weights
+    return np.flatnonzero(usable & (previous < sequence_size)), available
+
+
+def _chunks_from_bits(bits: np.ndarray, widths: np.ndarray) -> np.ndarray:
+    """Pack a bit string into per-pixel integers, LSB first, zero-padding the tail."""
+    widths = np.asarray(widths, dtype=np.int64)
+    payload = np.asarray(bits, dtype=np.uint8).reshape(-1)
+    total = int(widths.sum())
+    if payload.size > total:
+        raise RuntimeError("Bit string exceeds allocated expansion width")
+    padded = np.zeros(total, dtype=np.int64)
+    if payload.size:
+        padded[:payload.size] = payload
+    chunks = np.zeros(widths.shape, dtype=np.int64)
+    if total == 0:
+        return chunks
+    offsets = np.cumsum(widths) - widths
+    for shift in range(int(widths.max())):
+        has = widths > shift
+        chunks[has] |= padded[offsets[has] + shift] << np.int64(shift)
+    return chunks
+
+
+def _bits_from_chunks(chunks: np.ndarray, widths: np.ndarray) -> np.ndarray:
+    """Unpack LSB-first pixel chunks, including unused high padding bits."""
+    chunks = np.asarray(chunks, dtype=np.int64)
+    widths = np.asarray(widths, dtype=np.int64)
+    total = int(widths.sum())
+    slots = np.zeros(total, dtype=np.uint8)
+    if total == 0:
+        return slots
+    offsets = np.cumsum(widths) - widths
+    for shift in range(int(widths.max())):
+        has = widths > shift
+        slots[offsets[has] + shift] = np.bitwise_and(
+            chunks[has] >> np.int64(shift),
+            np.int64(1),
+        ).astype(np.uint8)
+    return slots
+
+
+def _build_confidence_allocation_plan(
+    values: np.ndarray,
+    predictions: np.ndarray,
+    order: np.ndarray,
+    payload_size: int,
+    mn: int,
+    cnn_bias_bits: int,
+    widths: np.ndarray,
+) -> dict[str, object] | None:
+    ordered_values = values[order]
+    ordered_predictions = predictions[order]
+    ordered_widths = np.asarray(widths, dtype=np.int64)[order]
+    errors = ordered_values - ordered_predictions
+    underflow, overflow = _confidence_expansion_limits(
+        ordered_predictions,
+        errors,
+        ordered_widths,
+    )
+    boundary_map = (underflow | overflow).astype(np.uint8)
+    inverse_order = np.empty(order.size, dtype=np.int64)
+    inverse_order[order] = np.arange(order.size, dtype=np.int64)
+    fixed_header_size = 5 * mn + _EXTENDED_HEADER_BITS + cnn_bias_bits
+    if fixed_header_size > order.size:
+        raise HdrCapacityError("Extended header exceeds the available parity region")
+    if int(ordered_widths[boundary_map == 0].sum()) < fixed_header_size + payload_size:
+        return None
+
+    n_extract = fixed_header_size + len(_compress_ordered_location_map(boundary_map)[0])
+    seen_sizes: set[int] = set()
+    available_count = 0
+    fits = False
+    selected = np.empty(0, dtype=np.int64)
+    embedding_indices = np.empty(0, dtype=np.int64)
+    active_map = np.empty(0, dtype=np.uint8)
+    map_bits: list[int] = []
+    number0 = 0
+    number1 = 0
+    selected_widths = np.empty(0, dtype=np.int64)
+    for _ in range(32):
+        if n_extract > order.size:
+            raise HdrCapacityError("Header exceeds the available parity region")
+        raster_header_indices = np.arange(order.size - n_extract, order.size)
+        header_order_indices = inverse_order[raster_header_indices]
+        header_mask = np.zeros(order.size, dtype=bool)
+        header_mask[header_order_indices] = True
+        embedding_indices = np.flatnonzero(~header_mask)
+        active_map = boundary_map[embedding_indices].copy()
+        embedding_widths = ordered_widths[embedding_indices]
+        sequence_size = n_extract + payload_size
+        selected, available_count = _select_allocation_prefix(
+            active_map,
+            embedding_widths,
+            sequence_size,
+        )
+        fits = available_count >= sequence_size
+        map_bits, number0, number1 = _compress_ordered_location_map(active_map)
+        new_size = fixed_header_size + len(map_bits)
+        if new_size == n_extract:
+            if not fits:
+                return None
+            selected_widths = embedding_widths[selected]
+            break
+        if new_size in seen_sizes:
+            raise HdrCapacityError("Could not stabilize the ordered header size")
+        seen_sizes.add(n_extract)
+        n_extract = new_size
+    else:
+        raise HdrCapacityError("Could not stabilize the ordered header size")
+
+    return {
+        "active_map": active_map,
+        "map_bits": map_bits,
+        "number0": int(number0),
+        "number1": int(number1),
+        "header_size": n_extract,
+        "selected": selected,
+        "embedding_indices": embedding_indices,
+        "selected_order_indices": embedding_indices[selected],
+        "selected_widths": selected_widths,
+        "capacity": max(0, available_count - n_extract),
+        "underflow": underflow,
+        "overflow": overflow,
+        "errors": errors,
+    }
+
+
 def _threshold_cost(
     errors: np.ndarray,
     boundary_map: np.ndarray,
@@ -333,6 +495,7 @@ def _embed_ordered_uint16(
     two_pass_marker: bool = False,
     predictor: str = "four",
     ordering_mode: str = "enc",
+    allocation_mode: str = "fixed",
 ) -> tuple[np.ndarray, HdrEmbedMetadata]:
     original = np.array(carrier, dtype=np.uint16, copy=True)
     watermarked = original.copy()

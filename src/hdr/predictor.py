@@ -106,6 +106,21 @@ def confidence_scores_uint16(
     return np.abs(cnn_values - four_values)
 
 
+def confidence_allocation_bits(scores: np.ndarray) -> np.ndarray:
+    """Map disagreement scores to 2, 1, or 0 expansion bits."""
+    values = np.asarray(scores)
+    if values.ndim != 1:
+        raise ValueError("Confidence scores must be one-dimensional")
+    if not np.issubdtype(values.dtype, np.integer):
+        raise ValueError("Confidence scores must be integers")
+    if values.size and np.any(values < 0):
+        raise ValueError("Confidence scores must be non-negative")
+    widths = np.zeros(values.shape, dtype=np.uint8)
+    widths[values <= 8] = np.uint8(1)
+    widths[values <= 1] = np.uint8(2)
+    return widths
+
+
 def confidence_order_uint16(
     carrier: np.ndarray,
     parity: int = 0,
