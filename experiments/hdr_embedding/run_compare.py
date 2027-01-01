@@ -66,6 +66,7 @@ def _base_row(
         "channel": channel,
         "method": method,
         "ordering_mode": "raster" if method == "baseline" else "enc",
+        "compact_header": False,
         "payload_size": payload_size,
         "side_information_bits": side_information_bits,
         "payload_capacity": None,
@@ -104,6 +105,7 @@ def run_compare(
     channel_names: Iterable[str] | None = None,
     methods: Iterable[str] | None = None,
     predictor: str = "four",
+    compact_header: bool = False,
 ) -> dict:
     rows = []
     dataset_dir = Path(dataset_dir)
@@ -150,6 +152,7 @@ def run_compare(
     def record_row(row: dict, started: float | None = None) -> None:
         elapsed = 0.0 if started is None else time.perf_counter() - started
         row.setdefault("side_information_bits", side_information_bits)
+        row.setdefault("compact_header", False)
         rows.append(row)
         with output_csv.open("a", newline="", encoding="utf-8") as handle:
             writer = csv.DictWriter(handle, fieldnames=fields)
@@ -211,6 +214,9 @@ def run_compare(
                         )
                         row_started = time.perf_counter()
                         row["two_pass"] = pass_mode
+                        row["compact_header"] = bool(
+                            compact_header and method in ("enc", "enc_gt")
+                        )
                         row["original_dtype"] = str(original_half.dtype)
                         if channel.type() != OpenEXR.PixelType.HALF:
                             row["status"] = "unsupported_pixel_type"
@@ -234,6 +240,7 @@ def run_compare(
                                 carrier, payload, parity=0, method=method,
                                 two_pass=pass_mode,
                                 predictor=predictor,
+                                compact_header=row["compact_header"],
                             )
                         except HdrCapacityError as exc:
                             row["embedding_time_seconds"] = time.perf_counter() - started
@@ -323,6 +330,7 @@ def run_compare(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--two-pass", action="store_true")
+    parser.add_argument("--compact-header", action="store_true")
     parser.add_argument(
         "--predictor",
         choices=("four", "cnn"),
@@ -353,6 +361,7 @@ if __name__ == "__main__":
             channel_names=args.channels,
             methods=args.methods,
             predictor=args.predictor,
+            compact_header=args.compact_header,
         )),
         indent=2,
         allow_nan=False,

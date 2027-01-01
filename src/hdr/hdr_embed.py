@@ -173,6 +173,7 @@ def _build_ordered_plan(
     threshold_positive: int,
     two_pass_marker: bool = False,
     cnn_bias_bits: int = 0,
+    compact_header: bool = False,
 ) -> dict[str, object] | None:
     ordered_values = values[order]
     ordered_predictions = predictions[order]
@@ -261,7 +262,15 @@ def _build_ordered_plan(
                 if fits else np.empty(0, dtype=np.int64)
             )
 
-        map_bits, number0, number1 = _compress_ordered_location_map(active_map)
+        compact_map = compact_header and not np.any(active_map)
+        if compact_map:
+            map_bits = [1]
+            number0 = int(active_map.size)
+            number1 = 0
+            encoded_location_size = 1
+        else:
+            map_bits, number0, number1 = _compress_ordered_location_map(active_map)
+            encoded_location_size = len(map_bits)
         new_size = fixed_header_size + len(map_bits)
         if new_size == n_extract:
             if not fits:
@@ -269,9 +278,10 @@ def _build_ordered_plan(
             break
         cycling = cycling or new_size in seen_sizes
         if cycling and new_size < n_extract:
-            # The size is bouncing: pad up to the larger value. zlib ignores
-            # zero bits after the end of its stream, so the decoder is unchanged.
+            # Keep the settled header area large enough when map sizes cycle.
             map_bits = list(map_bits) + [0] * (n_extract - new_size)
+            if not compact_map:
+                encoded_location_size = len(map_bits)
             if not fits:
                 return None
             break
@@ -284,6 +294,8 @@ def _build_ordered_plan(
     return {
         "active_map": active_map,
         "map_bits": map_bits,
+        "encoded_location_size": encoded_location_size,
+        "compact_map": compact_map,
         "number0": int(number0),
         "number1": int(number1),
         "header_size": n_extract,
@@ -340,6 +352,7 @@ def _embed_ordered_uint16(
     two_pass_marker: bool = False,
     predictor: str = "four",
     ordering_mode: str = "enc",
+    compact_header: bool = False,
 ) -> tuple[np.ndarray, HdrEmbedMetadata]:
     original = np.array(carrier, dtype=np.uint16, copy=True)
     watermarked = original.copy()
@@ -386,7 +399,7 @@ def _embed_ordered_uint16(
     if method == "enc":
         selected_plan = _build_ordered_plan(
             values, predictions, coordinates, order, payload_bits.size, mn,
-            method, 0, 0, two_pass_marker, cnn_bias_bits,
+            method, 0, 0, two_pass_marker, cnn_bias_bits, compact_header,
         )
     else:
         for negative, positive in (
@@ -397,6 +410,7 @@ def _embed_ordered_uint16(
             plan = _build_ordered_plan(
                 values, predictions, coordinates, order, payload_bits.size, mn,
                 method, negative, positive, two_pass_marker, cnn_bias_bits,
+                compact_header,
             )
             if plan is not None:
                 cost = _threshold_cost(
@@ -433,6 +447,7 @@ def _embed_ordered_uint16(
                     plan = _build_ordered_plan(
                         values, predictions, coordinates, order, payload_bits.size,
                         mn, method, negative, positive, two_pass_marker, cnn_bias_bits,
+                        compact_header,
                     )
                     if plan is not None:
                         cost = _threshold_cost(
@@ -471,8 +486,10 @@ def _embed_ordered_uint16(
     tail_coordinates = coordinates[-n_extract:]
     tail_rows, tail_cols = tail_coordinates.T
     original_tail_lsbs = (original[tail_rows, tail_cols] & np.uint16(1)).astype(np.uint8)
+    encoded_location_size = int(selected_plan["encoded_location_size"])
+    compact_map = bool(selected_plan["compact_map"])
     fixed_header = (
-        _int_to_bits(len(map_bits), mn)
+        _int_to_bits(encoded_location_size, mn)
         + _int_to_bits(int(payload_bits.size), mn)
         + _int_to_bits(n_extract, mn)
         + _int_to_bits(selected_plan["number1"], mn)
@@ -484,24 +501,31 @@ def _embed_ordered_uint16(
         else []
     )
     if two_pass_marker:
-        header = (
-            list(map_bits)
-            + fixed_header
-            + cnn_bias_header
-            + _two_pass_extended_header_bits(
-                method,
-                threshold_negative,
-                threshold_positive,
-                marker_restore,
-            )
+        extension_header = _two_pass_extended_header_bits(
+            method,
+            threshold_negative,
+            threshold_positive,
+            marker_restore,
         )
     else:
-        header = (
-            list(map_bits)
-            + fixed_header
-            + cnn_bias_header
-            + _extended_header_bits(method, threshold_negative, threshold_positive)
+        extension_header = _extended_header_bits(
+            method, threshold_negative, threshold_positive
         )
+    if compact_map:
+        # Reuse the zero-map count field for single-bit compact-header parity.
+        number1_parity = (
+            sum(map_bits)
+            + sum(fixed_header[:3 * mn])
+            + sum(fixed_header[4 * mn:])
+            + sum(cnn_bias_header)
+            + sum(extension_header)
+        ) & 1
+        fixed_header = (
+            fixed_header[:3 * mn]
+            + _int_to_bits(number1_parity, mn)
+            + fixed_header[4 * mn:]
+        )
+    header = list(map_bits) + fixed_header + cnn_bias_header + extension_header
     if len(header) != n_extract:
         raise RuntimeError("Internal extended header size mismatch")
     watermarked[tail_rows, tail_cols] = (
@@ -574,7 +598,7 @@ def _embed_ordered_uint16(
         mn=mn,
         threshold_positive=threshold_positive,
         threshold_negative=threshold_negative,
-        location_map_size=len(map_bits),
+        location_map_size=encoded_location_size,
         header_size=n_extract,
         overflow_count=int(np.count_nonzero(selected_plan["overflow"])),
         underflow_count=int(np.count_nonzero(selected_plan["underflow"])),
@@ -717,6 +741,7 @@ def embed_uint16(
     *,
     predictor: str = "four",
     ordering_mode: str = "enc",
+    compact_header: bool = False,
 ) -> tuple[np.ndarray, HdrEmbedMetadata]:
     if carrier.dtype != np.uint16:
         raise ValueError("Carrier must use uint16")
@@ -738,6 +763,8 @@ def embed_uint16(
         raise ValueError("ordering_mode='confidence' requires predictor='cnn'")
     if ordering_mode == "confidence" and two_pass:
         raise ValueError("ordering_mode='confidence' does not support two_pass=True")
+    if compact_header and method == "baseline":
+        raise ValueError("compact_header=True requires method='enc' or 'enc_gt'")
 
     payload_bits = validate_payload(payload)
     if two_pass:
@@ -750,6 +777,7 @@ def embed_uint16(
                     parity=0,
                     method=method,
                     two_pass=False,
+                    compact_header=compact_header,
                 )
             except HdrCapacityError:
                 return None
@@ -796,6 +824,9 @@ def embed_uint16(
             pass2_marked, pass2_metadata = _embed_ordered_uint16(
                 pass1_marked, remaining, parity=1, method=method,
                 two_pass_marker=True,
+                predictor=predictor,
+                ordering_mode=ordering_mode,
+                compact_header=compact_header,
             )
         pass1_payload_sizes = (pass1_size, int(remaining.size))
         combined = HdrEmbedMetadata(
@@ -841,6 +872,7 @@ def embed_uint16(
             method,
             predictor=predictor,
             ordering_mode=ordering_mode,
+            compact_header=compact_header,
         )
     payload_size = int(payload_bits.size)
     original = np.array(carrier, dtype=np.uint16, copy=True)
