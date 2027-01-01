@@ -157,6 +157,53 @@ def forward_q12(
     return _sequence(summed + branch4, weights, "conv5", 1)[0]
 
 
+def forward_q12_tiled(
+    image: np.ndarray,
+    pass_number: int,
+    weights: dict[str, np.ndarray] | None = None,
+    *,
+    tile_shape: tuple[int, int] = (128, 128),
+) -> np.ndarray:
+    if len(tile_shape) != 2 or min(tile_shape) <= 0:
+        raise ValueError(f"tile_shape must contain two positive sizes: {tile_shape}")
+    if weights is None:
+        weights = load_integer_weights()
+    source = make_input(image, pass_number)
+    output_height, output_width = source.shape[0] - 2, source.shape[1] - 2
+    output = np.empty((output_height, output_width), dtype=np.int64)
+    tile_height, tile_width = tile_shape
+
+    for row_start in range(0, output_height, tile_height):
+        row_end = min(row_start + tile_height, output_height)
+        source_row_start = max(0, row_start - 7)
+        source_row_end = min(source.shape[0], row_end + 9)
+        local_row_start = row_start - source_row_start
+        local_row_end = row_end - source_row_start
+        for col_start in range(0, output_width, tile_width):
+            col_end = min(col_start + tile_width, output_width)
+            source_col_start = max(0, col_start - 7)
+            source_col_end = min(source.shape[1], col_end + 9)
+            local_col_start = col_start - source_col_start
+            local_col_end = col_end - source_col_start
+            source_tile = source[
+                source_row_start:source_row_end,
+                source_col_start:source_col_end,
+            ]
+            values = source_tile[None, :, :]
+            branch1 = _sequence(values, weights, "conv1", 0)
+            branch2 = _sequence(values, weights, "conv2", 1)
+            branch3 = _sequence(values, weights, "conv3", 2)
+            summed = branch1 + branch2 + branch3
+            branch4 = _sequence(summed, weights, "conv4", 1)
+            tile_output = _sequence(summed + branch4, weights, "conv5", 1)[0]
+            output[row_start:row_end, col_start:col_end] = tile_output[
+                local_row_start:local_row_end,
+                local_col_start:local_col_end,
+            ]
+
+    return output
+
+
 def predict_int64(
     image: np.ndarray,
     pass_number: int,
@@ -164,6 +211,28 @@ def predict_int64(
 ) -> np.ndarray:
     image = np.asarray(image)
     fixed_prediction = forward_q12(image, pass_number, weights)
+    rounded = round_divide_half_up(fixed_prediction, ACTIVATION_SCALE)
+    if pass_number == 1:
+        rounded = np.rot90(rounded, k=1)
+    result = np.zeros(image.shape, dtype=np.int64)
+    result[1:-1, 1:-1] = rounded
+    return result
+
+
+def predict_int64_tiled(
+    image: np.ndarray,
+    pass_number: int,
+    weights: dict[str, np.ndarray] | None = None,
+    *,
+    tile_shape: tuple[int, int] = (128, 128),
+) -> np.ndarray:
+    image = np.asarray(image)
+    fixed_prediction = forward_q12_tiled(
+        image,
+        pass_number,
+        weights,
+        tile_shape=tile_shape,
+    )
     rounded = round_divide_half_up(fixed_prediction, ACTIVATION_SCALE)
     if pass_number == 1:
         rounded = np.rot90(rounded, k=1)

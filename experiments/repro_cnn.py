@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import os
 import subprocess
@@ -368,6 +369,108 @@ def run_child_condition(
     return {"status": "ok", "metadata": metadata}
 
 
+INTEGER_CONDITIONS = (
+    ("int_numpy_tile128", "numpy", 0, 128),
+    ("int_numpy_tile64", "numpy", 0, 64),
+    ("int_numba_threads1_tile128", "numba", 1, 128),
+    ("int_numba_threads4_tile64", "numba", 4, 64),
+)
+
+
+def run_integer_child_condition(
+    condition: str,
+    output_dir: Path,
+) -> dict:
+    config = next(
+        (item for item in INTEGER_CONDITIONS if item[0] == condition),
+        None,
+    )
+    if config is None:
+        raise ValueError(f"Unknown integer condition: {condition}")
+    _, backend_name, thread_count, tile_size = config
+    if backend_name == "numba":
+        os.environ["NUMBA_NUM_THREADS"] = str(thread_count)
+
+    import numpy as np
+
+    from src.ps5 import int_cnn_numpy
+
+    if backend_name == "numba":
+        from numba import set_num_threads
+        from src.ps5 import int_cnn_numba
+
+        set_num_threads(thread_count)
+        predict_fn = lambda image, pass_number: int_cnn_numba.predict_numba_tiled(
+            image,
+            pass_number,
+            tile_shape=(tile_size, tile_size),
+        )
+    else:
+        predict_fn = lambda image, pass_number: int_cnn_numpy.predict_int64_tiled(
+            image,
+            pass_number,
+            tile_shape=(tile_size, tile_size),
+        )
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    selected_names = json.loads(os.environ.get("REPRO_CNN_IMAGES", "[]"))
+    child_images = tuple(selected_names) if selected_names else IMAGE_NAMES
+    image_dir = Path(os.environ.get("REPRO_CNN_IMAGE_DIR", str(IMAGE_DIR)))
+    metadata = {
+        "condition": condition,
+        "backend": backend_name,
+        "tile_size": f"{tile_size}x{tile_size}",
+        "halo_pixels": 8,
+        "numba_threads": (
+            thread_count
+            if backend_name == "numba"
+            else "not-applicable (NumPy path has no BLAS threads)"
+        ),
+        "numpy_threads": "not-applicable (no BLAS)",
+        "numpy_version": np.__version__,
+        "device": "cpu",
+    }
+    prediction_seconds = {}
+
+    for image_name in child_images:
+        image = load_image(image_dir / image_name)
+        if np.any(image < 0) or np.any(image > 255) or np.any(image != np.floor(image)):
+            raise ValueError(f"{image_name} is not an 8-bit grayscale image")
+        integer_image = image.astype(np.uint8)
+        stem = image_name[:-4]
+        for pass_number in (0, 1):
+            step_started = time.perf_counter()
+            print(
+                f"starting prediction {image_name} pass={pass_number} "
+                f"condition={condition}",
+                flush=True,
+            )
+            rounded = np.asarray(
+                predict_fn(integer_image, pass_number),
+                dtype=np.int64,
+            )
+            np.save(
+                output_dir / f"{stem}_pass{pass_number}_rounded.npy",
+                rounded,
+            )
+            prediction_seconds[f"{stem}_pass{pass_number}"] = (
+                time.perf_counter() - step_started
+            )
+            print(
+                f"finished prediction {image_name} pass={pass_number} "
+                f"condition={condition} "
+                f"seconds={prediction_seconds[f'{stem}_pass{pass_number}']:.3f}",
+                flush=True,
+            )
+
+    metadata["prediction_seconds"] = prediction_seconds
+    (output_dir / "metadata.json").write_text(
+        json.dumps(metadata, indent=2),
+        encoding="utf-8",
+    )
+    return {"status": "ok", "metadata": metadata}
+
+
 def launch_child(
     condition: str,
     thread_mode: str,
@@ -422,6 +525,51 @@ def launch_child(
         }, condition_dir
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     return {"status": "ok", "metadata": metadata}, condition_dir
+
+
+def launch_integer_child(
+    condition: str,
+    report_dir: Path,
+    image_names: tuple[str, ...],
+) -> tuple[dict, Path, float]:
+    condition_dir = report_dir / "predictions" / condition
+    child_env = os.environ.copy()
+    child_env["REPRO_CNN_IMAGES"] = json.dumps(list(image_names))
+    started = time.perf_counter()
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "experiments.repro_cnn",
+            "--integer",
+            "--child-condition",
+            condition,
+            "--child-output",
+            str(condition_dir),
+        ],
+        cwd=str(ROOT),
+        env=child_env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    elapsed = time.perf_counter() - started
+    child_log = report_dir / f"child_{condition}.log"
+    child_log.write_text(result.stderr, encoding="utf-8")
+    stderr_tail = result.stderr[-3000:]
+    if result.returncode != 0:
+        return {
+            "status": "skipped",
+            "reason": f"child process failed:\n{stderr_tail}",
+        }, condition_dir, elapsed
+    metadata_path = condition_dir / "metadata.json"
+    if not metadata_path.exists():
+        return {
+            "status": "skipped",
+            "reason": "child process did not save metadata:\n" + stderr_tail,
+        }, condition_dir, elapsed
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    return {"status": "ok", "metadata": metadata}, condition_dir, elapsed
 
 
 def load_predictions(condition_dir: Path, image_name: str, pass_number: int):
@@ -615,8 +763,261 @@ def row_base(image_name: str, payload_size: int, seed: int, metadata: dict) -> d
     }
 
 
+def integer_prediction_sha256(prediction: np.ndarray) -> str:
+    canonical = np.asarray(prediction, dtype="<i8", order="C")
+    return hashlib.sha256(canonical.tobytes()).hexdigest()
+
+
+def _integer_row_base(
+    image_name: str,
+    payload_size: int | str,
+    seed: int,
+    metadata: dict,
+) -> dict:
+    row = row_base(image_name, payload_size, seed, metadata)
+    row.update({
+        "prediction_sha256": "",
+        "tile_size": "",
+        "numba_threads": "",
+        "tile_size_a": "",
+        "tile_size_b": "",
+        "numba_threads_a": "",
+        "numba_threads_b": "",
+        "roundtrip_seconds": "",
+    })
+    return row
+
+
+def run_integer_experiment(args: argparse.Namespace) -> int:
+    import itertools
+    import numpy as np
+
+    selected_images, selected_payloads, report_dir, quick_mode = resolve_run_options(args)
+    report_dir.mkdir(parents=True, exist_ok=True)
+    output_csv = report_dir / "repro_cnn.csv"
+    missing_images = [
+        name for name in selected_images
+        if not (IMAGE_DIR / name).is_file()
+    ]
+    if missing_images:
+        raise RuntimeError("Missing standard image(s): " + ", ".join(missing_images))
+    if any(payload <= 0 for payload in selected_payloads):
+        raise RuntimeError("Payload sizes must be positive")
+
+    children = {}
+    for condition, _, _, _ in INTEGER_CONDITIONS:
+        print(f"starting integer condition {condition}", flush=True)
+        child_result, condition_dir, elapsed = launch_integer_child(
+            condition,
+            report_dir,
+            selected_images,
+        )
+        print(
+            f"finished integer condition {condition} "
+            f"seconds={elapsed:.3f} status={child_result['status']}",
+            flush=True,
+        )
+        children[condition] = {
+            "result": child_result,
+            "dir": condition_dir,
+            "elapsed": elapsed,
+        }
+
+    extra_fields = (
+        "prediction_sha256",
+        "tile_size",
+        "numba_threads",
+        "tile_size_a",
+        "tile_size_b",
+        "numba_threads_a",
+        "numba_threads_b",
+        "roundtrip_seconds",
+    )
+    fieldnames = list(row_base("", 0, FIXED_SEED, {})) + list(extra_fields)
+    roundtrip_seconds = []
+    with output_csv.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames)
+        writer.writeheader()
+        predictions_by_image = {}
+
+        for image_name in selected_images:
+            image = load_image(IMAGE_DIR / image_name)
+            predictions_by_image[image_name] = {}
+            for condition, _, _, _ in INTEGER_CONDITIONS:
+                child = children[condition]
+                result = child["result"]
+                if result["status"] != "ok":
+                    row = _integer_row_base(image_name, "", FIXED_SEED, {})
+                    row.update({
+                        "condition_a": condition,
+                        "metric_type": "condition",
+                        "status": "skipped",
+                        "reason": result["reason"],
+                    })
+                    writer.writerow(row)
+                    handle.flush()
+                    continue
+
+                metadata = result["metadata"]
+                predictions_by_image[image_name][condition] = {}
+                for pass_number in (0, 1):
+                    prediction = np.load(
+                        child["dir"]
+                        / f"{image_name[:-4]}_pass{pass_number}_rounded.npy"
+                    )
+                    predictions_by_image[image_name][condition][pass_number] = (
+                        prediction
+                    )
+                    row = _integer_row_base(image_name, "", FIXED_SEED, metadata)
+                    row.update({
+                        "pass": pass_number,
+                        "condition_a": condition,
+                        "metric_type": "prediction_hash",
+                        "prediction_sha256": integer_prediction_sha256(prediction),
+                        "tile_size": metadata["tile_size"],
+                        "numba_threads": metadata["numba_threads"],
+                        "status": "success",
+                    })
+                    writer.writerow(row)
+                    handle.flush()
+
+            available = [
+                condition for condition, *_ in INTEGER_CONDITIONS
+                if condition in predictions_by_image[image_name]
+            ]
+            pair_names = list(itertools.combinations(available, 2))
+            for condition_a, condition_b in pair_names:
+                metadata_a = children[condition_a]["result"]["metadata"]
+                metadata_b = children[condition_b]["result"]["metadata"]
+                for pass_number in (0, 1):
+                    prediction_a = predictions_by_image[image_name][condition_a][pass_number]
+                    prediction_b = predictions_by_image[image_name][condition_b][pass_number]
+                    mask = target_mask(image.shape, pass_number)
+                    differences = np.abs(
+                        prediction_a[mask].astype(np.int64)
+                        - prediction_b[mask].astype(np.int64)
+                    )
+                    row = _integer_row_base(
+                        image_name,
+                        "",
+                        FIXED_SEED,
+                        metadata_a,
+                    )
+                    row.update({
+                        "pass": pass_number,
+                        "condition_a": condition_a,
+                        "condition_b": condition_b,
+                        "metric_type": "rounded_prediction_pair",
+                        "rounded_prediction_pixel_diffs": int(
+                            np.count_nonzero(differences)
+                        ),
+                        "maximum_rounded_prediction_difference": int(
+                            differences.max() if differences.size else 0
+                        ),
+                        "tile_size_a": metadata_a["tile_size"],
+                        "tile_size_b": metadata_b["tile_size"],
+                        "numba_threads_a": metadata_a["numba_threads"],
+                        "numba_threads_b": metadata_b["numba_threads"],
+                        "status": "success",
+                    })
+                    writer.writerow(row)
+                    handle.flush()
+
+                for payload_size in selected_payloads:
+                    rng = np.random.default_rng(FIXED_SEED + payload_size)
+                    message = rng.integers(0, 2, size=payload_size, dtype=np.uint8)
+                    for embed_condition, extract_condition in (
+                        (condition_a, condition_b),
+                        (condition_b, condition_a),
+                    ):
+                        metadata_embed = children[embed_condition]["result"]["metadata"]
+                        metadata_extract = children[extract_condition]["result"]["metadata"]
+                        row = _integer_row_base(
+                            image_name,
+                            payload_size,
+                            FIXED_SEED + payload_size,
+                            metadata_embed,
+                        )
+                        row.update({
+                            "pass": "both",
+                            "condition_a": embed_condition,
+                            "condition_b": extract_condition,
+                            "direction": "embed_A_extract_B",
+                            "metric_type": "roundtrip",
+                            "tile_size_a": metadata_embed["tile_size"],
+                            "tile_size_b": metadata_extract["tile_size"],
+                            "numba_threads_a": metadata_embed["numba_threads"],
+                            "numba_threads_b": metadata_extract["numba_threads"],
+                        })
+                        started = time.perf_counter()
+                        outcome = run_roundtrip(
+                            image,
+                            message,
+                            {
+                                pass_number: predictions_by_image[image_name][
+                                    embed_condition
+                                ][pass_number]
+                                for pass_number in (0, 1)
+                            },
+                            {
+                                pass_number: predictions_by_image[image_name][
+                                    extract_condition
+                                ][pass_number]
+                                for pass_number in (0, 1)
+                            },
+                            one_pass=False,
+                        )
+                        elapsed = time.perf_counter() - started
+                        roundtrip_seconds.append(elapsed)
+                        row.update(outcome)
+                        row["roundtrip_seconds"] = f"{elapsed:.6f}"
+                        writer.writerow(row)
+                        handle.flush()
+                        print(
+                            f"finished roundtrip {image_name} payload={payload_size} "
+                            f"embed={embed_condition} extract={extract_condition} "
+                            f"seconds={elapsed:.3f} "
+                            f"status={outcome['status']}",
+                            flush=True,
+                        )
+
+    print(output_csv)
+    if quick_mode and roundtrip_seconds:
+        mean_roundtrip = float(np.mean(roundtrip_seconds))
+        median_roundtrip = float(np.median(roundtrip_seconds))
+        prediction_estimate = 0.0
+        for condition, _, _, _ in INTEGER_CONDITIONS:
+            child = children[condition]
+            if child["result"]["status"] != "ok":
+                continue
+            metadata = child["result"]["metadata"]
+            measured = list(metadata["prediction_seconds"].values())
+            if metadata["backend"] == "numba" and len(measured) >= 2:
+                # Count the first call once (including any cold JIT compile),
+                # then use the measured warm pass time for the remaining calls.
+                prediction_estimate += measured[0] + float(np.mean(measured[1:])) * 7
+            else:
+                prediction_estimate += float(np.mean(measured)) * 8
+            prediction_estimate += max(
+                0.0,
+                child["elapsed"] - sum(measured),
+            )
+        full_estimate = prediction_estimate + 96 * mean_roundtrip
+        print(
+            f"quick round trips={len(roundtrip_seconds)} "
+            f"mean={mean_roundtrip:.3f}s median={median_roundtrip:.3f}s; "
+            f"full estimate={full_estimate:.1f}s "
+            f"(predictions={prediction_estimate:.1f}s from measured quick "
+            f"pass times + 96 round trips at quick mean; "
+            f"100k payload scaling uncertain)",
+            flush=True,
+        )
+    return 0
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--integer", action="store_true")
     parser.add_argument("--child-condition")
     parser.add_argument("--child-thread-mode")
     parser.add_argument("--child-output")
@@ -635,17 +1036,27 @@ def resolve_run_options(args: argparse.Namespace) -> tuple[tuple[str, ...], tupl
     return images, payloads, args.out_dir or REPORT_DIR, False
 
 
-def main() -> int:
-    args = build_arg_parser().parse_args()
-
+def main(argv: list[str] | None = None) -> int:
+    args = build_arg_parser().parse_args(argv)
     if args.child_condition:
-        run_child_condition(
-            args.child_condition,
-            args.child_thread_mode or "default",
-            Path(args.child_output),
-        )
+        if args.integer:
+            run_integer_child_condition(
+                args.child_condition,
+                Path(args.child_output),
+            )
+        else:
+            run_child_condition(
+                args.child_condition,
+                args.child_thread_mode or "default",
+                Path(args.child_output),
+            )
         return 0
+    if args.integer:
+        return run_integer_experiment(args)
+    return _run_float_experiment(args)
 
+
+def _run_float_experiment(args: argparse.Namespace) -> int:
     import numpy as np
     import cv2
     import torch
