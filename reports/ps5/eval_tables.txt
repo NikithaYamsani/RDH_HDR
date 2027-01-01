@@ -1,0 +1,458 @@
+TABLE A — 8-bit PSNR at equal payload
+PSNR is dB; payloads are bits. Per-image PSNR uses results_std.json, results_extra.json and rev_std.json only.
+Per-image source coverage: Lena.bmp, Barbara.bmp, Peppers.bmp, yacht.bmp, astronaut.png, camera.png, chelsea.png, coffee.png, coins.png, moon.png, rocket.png
+The per-image set is the images with recorded CNNP PSNR rows; recovery status is reported only where exact flags exist.
+ENC row label: ENC (complexity-sorted), repository implementation, not the original ICNNP code.
+OCNNP is a separate predictor label; CNNP+LSBC(mean) and CNNP+LSBC-spread are different ordering labels, not reversible spread4 and not an OCNNP+LSBC method.
+held_a.json and held_b.json cand_* are omitted because those fields have no method label and cannot be assigned safely.
+
+CNNP standard-image cross-check against the README:
+10,000 bits: results_std CNNP mean 55.4726 dB; README 55.47 dB
+50,000 bits: results_std CNNP mean 46.8072 dB; README 46.81 dB
+100,000 bits: results_std CNNP mean 42.5374 dB; README 42.54 dB
+
+Per-image values (missing cells are not found in files):
+image | payload_bits | CNNP_dB | reversible_spread4_dB | spread4_minus_CNNP_dB | CNNP_exact_flags | spread4_exact_flags
+Lena.bmp | 10000 | 55.26 | 55.31 | 0.05 | image=true, message=true | image=true, message=true
+Barbara.bmp | 10000 | 55.70 | 55.75 | 0.05 | image=true, message=true | image=true, message=true
+Peppers.bmp | 10000 | 50.96 | 50.94 | -0.02 | image=true, message=true | image=true, message=true
+yacht.bmp | 10000 | 59.98 | 59.93 | -0.04 | image=true, message=true | image=true, message=true
+astronaut.png | 10000 | 51.17 | not found in files | not found in files | not found in files | not found in files
+camera.png | 10000 | 63.05 | not found in files | not found in files | not found in files | not found in files
+chelsea.png | 10000 | 64.51 | not found in files | not found in files | not found in files | not found in files
+coffee.png | 10000 | 62.21 | not found in files | not found in files | not found in files | not found in files
+coins.png | 10000 | 64.19 | not found in files | not found in files | not found in files | not found in files
+moon.png | 10000 | 64.70 | not found in files | not found in files | not found in files | not found in files
+rocket.png | 10000 | 64.93 | not found in files | not found in files | not found in files | not found in files
+Lena.bmp | 50000 | 46.72 | 46.71 | -0.01 | image=true, message=true | image=true, message=true
+Barbara.bmp | 50000 | 47.23 | 47.09 | -0.14 | image=true, message=true | image=true, message=true
+Peppers.bmp | 50000 | 42.36 | 42.32 | -0.04 | image=true, message=true | image=true, message=true
+yacht.bmp | 50000 | 50.92 | 50.79 | -0.13 | image=true, message=true | image=true, message=true
+astronaut.png | 50000 | 44.81 | not found in files | not found in files | not found in files | not found in files
+camera.png | 50000 | 55.20 | not found in files | not found in files | not found in files | not found in files
+chelsea.png | 50000 | 56.47 | not found in files | not found in files | not found in files | not found in files
+coffee.png | 50000 | 53.96 | not found in files | not found in files | not found in files | not found in files
+coins.png | 50000 | 55.87 | not found in files | not found in files | not found in files | not found in files
+moon.png | 50000 | 57.87 | not found in files | not found in files | not found in files | not found in files
+rocket.png | 50000 | 57.75 | not found in files | not found in files | not found in files | not found in files
+Lena.bmp | 100000 | 42.64 | 42.60 | -0.04 | image=true, message=true | image=true, message=true
+Barbara.bmp | 100000 | 42.87 | 42.76 | -0.11 | image=true, message=true | image=true, message=true
+Peppers.bmp | 100000 | 38.19 | 38.14 | -0.05 | image=true, message=true | image=true, message=true
+yacht.bmp | 100000 | 46.45 | 46.43 | -0.02 | image=true, message=true | image=true, message=true
+astronaut.png | 100000 | 40.60 | not found in files | not found in files | not found in files | not found in files
+camera.png | 100000 | 50.93 | not found in files | not found in files | not found in files | not found in files
+chelsea.png | 100000 | 52.31 | not found in files | not found in files | not found in files | not found in files
+coffee.png | 100000 | 48.74 | not found in files | not found in files | not found in files | not found in files
+coins.png | 100000 | 51.53 | not found in files | not found in files | not found in files | not found in files
+moon.png | 100000 | 53.99 | not found in files | not found in files | not found in files | not found in files
+rocket.png | 100000 | 54.25 | not found in files | not found in files | not found in files | not found in files
+
+Means and recorded fit/recovery counts:
+10,000 bits — CNNP mean over 11 recorded PSNR rows: 59.69 dB; fit count across those rows: not found in files; exact flags: 4/4 standard images explicitly recorded in rev_std.json, remaining image statuses: not found in files.
+10,000 bits — reversible spread4 mean over 4 recorded images: 55.48 dB; fit/exact image/message recovery: 4/4/4; delta vs CNNP on the same standard images: 0.01 dB.
+10,000 bits — README four-standard-image means (not per-image results): CNNP=55.47 dB; ENC=55.97 dB (+0.50 dB vs CNNP); ENC+GT=56.99 dB (+1.52 dB vs CNNP); ENC+AT=57.01 dB (+1.54 dB vs CNNP); fit/exact counts: not found in files in the permitted mean table.
+50,000 bits — CNNP mean over 11 recorded PSNR rows: 51.74 dB; fit count across those rows: not found in files; exact flags: 4/4 standard images explicitly recorded in rev_std.json, remaining image statuses: not found in files.
+50,000 bits — reversible spread4 mean over 4 recorded images: 46.73 dB; fit/exact image/message recovery: 4/4/4; delta vs CNNP on the same standard images: -0.08 dB.
+50,000 bits — README four-standard-image means (not per-image results): CNNP=46.81 dB; ENC=47.05 dB (+0.24 dB vs CNNP); ENC+GT=48.38 dB (+1.57 dB vs CNNP); ENC+AT=48.76 dB (+1.95 dB vs CNNP); fit/exact counts: not found in files in the permitted mean table.
+100,000 bits — CNNP mean over 11 recorded PSNR rows: 47.50 dB; fit count across those rows: not found in files; exact flags: 4/4 standard images explicitly recorded in rev_std.json, remaining image statuses: not found in files.
+100,000 bits — reversible spread4 mean over 4 recorded images: 42.48 dB; fit/exact image/message recovery: 4/4/4; delta vs CNNP on the same standard images: -0.06 dB.
+100,000 bits — README four-standard-image means (not per-image results): CNNP=42.54 dB; ENC=42.65 dB (+0.11 dB vs CNNP); ENC+GT=44.12 dB (+1.58 dB vs CNNP); ENC+AT=44.49 dB (+1.95 dB vs CNNP); fit/exact counts: not found in files in the permitted mean table.
+
+Counts are not inferred from a PSNR row. results_std.json and results_extra.json contain no fit or exact-recovery fields; rev_std.json supplies exact flags for the four standard images.
+The README reports aggregate recovery prose, but only its listed four-image method means are used here as requested.
+
+TABLE B — HDR side information
+header_size and location_map_size are bit positions in the embedded header; payload_size and side_information_bits are bits.
+Total side information is header_size. CNN predictor calibration bits are already inside header_size; the separate column is labelled 'of which predictor calibration, already inside header_size'.
+Fixed fields = header_size - location_map_size. Percentages use header_size / payload_size and name the payload in each cell.
+Predictor labels: compare_batch2_combined rows are four because the batch commands did not set --predictor; enc_gt_fixed rows are four and single-pass per the approved instruction; stage5_trial labels come from the parent folder.
+No location-map all-zero property is inferred; the source files have no all-zero indicator.
+
+source | image | channel | method | predictor | two_pass | payload_size_bits | header_size_bits | location_map_size_bits | fixed_fields_bits | side_information_bits (of which predictor calibration, already inside header_size) | total_side_information_bits | percent_of_payload
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | baseline | four | false | 10000 | 2103 | 1988 | 115 | 0 | 2103 | 21.03% of 10,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | baseline | four | true | 10000 | 6544 | 6168 | 376 | 0 | 6544 | 65.44% of 10,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | enc | four | false | 10000 | 6277 | 6080 | 197 | 0 | 6277 | 62.77% of 10,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | enc | four | true | 10000 | 12618 | 12160 | 458 | 0 | 12618 | 126.18% of 10,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | enc_gt | four | false | 10000 | 6277 | 6080 | 197 | 0 | 6277 | 62.77% of 10,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | enc_gt | four | true | 10000 | 12618 | 12160 | 458 | 0 | 12618 | 126.18% of 10,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | baseline | four | false | 100000 | 2103 | 1988 | 115 | 0 | 2103 | 2.10% of 100,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | baseline | four | true | 100000 | 6544 | 6168 | 376 | 0 | 6544 | 6.54% of 100,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | enc | four | false | 100000 | 6277 | 6080 | 197 | 0 | 6277 | 6.28% of 100,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | enc | four | true | 100000 | 12618 | 12160 | 458 | 0 | 12618 | 12.62% of 100,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | enc_gt | four | false | 100000 | 6277 | 6080 | 197 | 0 | 6277 | 6.28% of 100,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | enc_gt | four | true | 100000 | 12618 | 12160 | 458 | 0 | 12618 | 12.62% of 100,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | baseline | four | false | 500000 | 2103 | 1988 | 115 | 0 | 2103 | 0.42% of 500,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | baseline | four | true | 500000 | 6544 | 6168 | 376 | 0 | 6544 | 1.31% of 500,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | enc | four | false | 500000 | 6277 | 6080 | 197 | 0 | 6277 | 1.26% of 500,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | enc | four | true | 500000 | 12618 | 12160 | 458 | 0 | 12618 | 2.52% of 500,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | enc_gt | four | false | 500000 | 6277 | 6080 | 197 | 0 | 6277 | 1.26% of 500,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | enc_gt | four | true | 500000 | 12618 | 12160 | 458 | 0 | 12618 | 2.52% of 500,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | baseline | four | false | 1000000 | 2103 | 1988 | 115 | 0 | 2103 | 0.21% of 1,000,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | baseline | four | true | 1000000 | 6544 | 6168 | 376 | 0 | 6544 | 0.65% of 1,000,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | enc | four | false | 1000000 | 6277 | 6080 | 197 | 0 | 6277 | 0.63% of 1,000,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | enc | four | true | 1000000 | 12618 | 12160 | 458 | 0 | 12618 | 1.26% of 1,000,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | enc_gt | four | false | 1000000 | 6277 | 6080 | 197 | 0 | 6277 | 0.63% of 1,000,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | B | enc_gt | four | true | 1000000 | 12618 | 12160 | 458 | 0 | 12618 | 1.26% of 1,000,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | baseline | four | false | 10000 | 2103 | 1988 | 115 | 0 | 2103 | 21.03% of 10,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | baseline | four | true | 10000 | 6544 | 6168 | 376 | 0 | 6544 | 65.44% of 10,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | enc | four | false | 10000 | 6277 | 6080 | 197 | 0 | 6277 | 62.77% of 10,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | enc | four | true | 10000 | 12618 | 12160 | 458 | 0 | 12618 | 126.18% of 10,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | enc_gt | four | false | 10000 | 6277 | 6080 | 197 | 0 | 6277 | 62.77% of 10,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | enc_gt | four | true | 10000 | 12618 | 12160 | 458 | 0 | 12618 | 126.18% of 10,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | baseline | four | false | 100000 | 2103 | 1988 | 115 | 0 | 2103 | 2.10% of 100,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | baseline | four | true | 100000 | 6544 | 6168 | 376 | 0 | 6544 | 6.54% of 100,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | enc | four | false | 100000 | 6277 | 6080 | 197 | 0 | 6277 | 6.28% of 100,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | enc | four | true | 100000 | 12618 | 12160 | 458 | 0 | 12618 | 12.62% of 100,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | enc_gt | four | false | 100000 | 6277 | 6080 | 197 | 0 | 6277 | 6.28% of 100,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | enc_gt | four | true | 100000 | 12618 | 12160 | 458 | 0 | 12618 | 12.62% of 100,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | baseline | four | false | 500000 | 2103 | 1988 | 115 | 0 | 2103 | 0.42% of 500,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | baseline | four | true | 500000 | 6544 | 6168 | 376 | 0 | 6544 | 1.31% of 500,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | enc | four | false | 500000 | 6277 | 6080 | 197 | 0 | 6277 | 1.26% of 500,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | enc | four | true | 500000 | 12618 | 12160 | 458 | 0 | 12618 | 2.52% of 500,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | enc_gt | four | false | 500000 | 6277 | 6080 | 197 | 0 | 6277 | 1.26% of 500,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | enc_gt | four | true | 500000 | 12618 | 12160 | 458 | 0 | 12618 | 2.52% of 500,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | baseline | four | false | 1000000 | 2103 | 1988 | 115 | 0 | 2103 | 0.21% of 1,000,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | baseline | four | true | 1000000 | 6544 | 6168 | 376 | 0 | 6544 | 0.65% of 1,000,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | enc | four | false | 1000000 | 6277 | 6080 | 197 | 0 | 6277 | 0.63% of 1,000,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | enc | four | true | 1000000 | 12618 | 12160 | 458 | 0 | 12618 | 1.26% of 1,000,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | enc_gt | four | false | 1000000 | 6277 | 6080 | 197 | 0 | 6277 | 0.63% of 1,000,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | G | enc_gt | four | true | 1000000 | 12618 | 12160 | 458 | 0 | 12618 | 1.26% of 1,000,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | baseline | four | false | 10000 | 2103 | 1988 | 115 | 0 | 2103 | 21.03% of 10,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | baseline | four | true | 10000 | 6544 | 6168 | 376 | 0 | 6544 | 65.44% of 10,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | enc | four | false | 10000 | 6277 | 6080 | 197 | 0 | 6277 | 62.77% of 10,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | enc | four | true | 10000 | 12618 | 12160 | 458 | 0 | 12618 | 126.18% of 10,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | enc_gt | four | false | 10000 | 6277 | 6080 | 197 | 0 | 6277 | 62.77% of 10,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | enc_gt | four | true | 10000 | 12618 | 12160 | 458 | 0 | 12618 | 126.18% of 10,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | baseline | four | false | 100000 | 2103 | 1988 | 115 | 0 | 2103 | 2.10% of 100,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | baseline | four | true | 100000 | 6544 | 6168 | 376 | 0 | 6544 | 6.54% of 100,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | enc | four | false | 100000 | 6277 | 6080 | 197 | 0 | 6277 | 6.28% of 100,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | enc | four | true | 100000 | 12618 | 12160 | 458 | 0 | 12618 | 12.62% of 100,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | enc_gt | four | false | 100000 | 6277 | 6080 | 197 | 0 | 6277 | 6.28% of 100,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | enc_gt | four | true | 100000 | 12618 | 12160 | 458 | 0 | 12618 | 12.62% of 100,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | baseline | four | false | 500000 | 2103 | 1988 | 115 | 0 | 2103 | 0.42% of 500,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | baseline | four | true | 500000 | 6544 | 6168 | 376 | 0 | 6544 | 1.31% of 500,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | enc | four | false | 500000 | 6277 | 6080 | 197 | 0 | 6277 | 1.26% of 500,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | enc | four | true | 500000 | 12618 | 12160 | 458 | 0 | 12618 | 2.52% of 500,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | enc_gt | four | false | 500000 | 6277 | 6080 | 197 | 0 | 6277 | 1.26% of 500,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | enc_gt | four | true | 500000 | 12618 | 12160 | 458 | 0 | 12618 | 2.52% of 500,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | baseline | four | false | 1000000 | 2103 | 1988 | 115 | 0 | 2103 | 0.21% of 1,000,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | baseline | four | true | 1000000 | 6544 | 6168 | 376 | 0 | 6544 | 0.65% of 1,000,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | enc | four | false | 1000000 | 6277 | 6080 | 197 | 0 | 6277 | 0.63% of 1,000,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | enc | four | true | 1000000 | 12618 | 12160 | 458 | 0 | 12618 | 1.26% of 1,000,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | enc_gt | four | false | 1000000 | 6277 | 6080 | 197 | 0 | 6277 | 0.63% of 1,000,000 bits
+compare_batch2_combined.csv | HancockKitchenInside.exr | R | enc_gt | four | true | 1000000 | 12618 | 12160 | 458 | 0 | 12618 | 1.26% of 1,000,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | baseline | four | false | 10000 | 2075 | 1960 | 115 | 0 | 2075 | 20.75% of 10,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | baseline | four | true | 10000 | 6453 | 6077 | 376 | 0 | 6453 | 64.53% of 10,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | enc | four | false | 10000 | 5373 | 5176 | 197 | 0 | 5373 | 53.73% of 10,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | enc | four | true | 10000 | 10802 | 10344 | 458 | 0 | 10802 | 108.02% of 10,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | enc_gt | four | false | 10000 | 5373 | 5176 | 197 | 0 | 5373 | 53.73% of 10,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | enc_gt | four | true | 10000 | 10802 | 10344 | 458 | 0 | 10802 | 108.02% of 10,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | baseline | four | false | 100000 | 2075 | 1960 | 115 | 0 | 2075 | 2.08% of 100,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | baseline | four | true | 100000 | 6453 | 6077 | 376 | 0 | 6453 | 6.45% of 100,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | enc | four | false | 100000 | 5373 | 5176 | 197 | 0 | 5373 | 5.37% of 100,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | enc | four | true | 100000 | 10802 | 10344 | 458 | 0 | 10802 | 10.80% of 100,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | enc_gt | four | false | 100000 | 5373 | 5176 | 197 | 0 | 5373 | 5.37% of 100,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | enc_gt | four | true | 100000 | 10802 | 10344 | 458 | 0 | 10802 | 10.80% of 100,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | baseline | four | false | 500000 | 2075 | 1960 | 115 | 0 | 2075 | 0.41% of 500,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | baseline | four | true | 500000 | 6453 | 6077 | 376 | 0 | 6453 | 1.29% of 500,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | enc | four | false | 500000 | 5373 | 5176 | 197 | 0 | 5373 | 1.07% of 500,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | enc | four | true | 500000 | 10802 | 10344 | 458 | 0 | 10802 | 2.16% of 500,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | enc_gt | four | false | 500000 | 5373 | 5176 | 197 | 0 | 5373 | 1.07% of 500,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | enc_gt | four | true | 500000 | 10802 | 10344 | 458 | 0 | 10802 | 2.16% of 500,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | baseline | four | false | 1000000 | 2075 | 1960 | 115 | 0 | 2075 | 0.21% of 1,000,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | baseline | four | true | 1000000 | 6453 | 6077 | 376 | 0 | 6453 | 0.65% of 1,000,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | enc | four | false | 1000000 | 5373 | 5176 | 197 | 0 | 5373 | 0.54% of 1,000,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | enc | four | true | 1000000 | 10802 | 10344 | 458 | 0 | 10802 | 1.08% of 1,000,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | enc_gt | four | false | 1000000 | 5373 | 5176 | 197 | 0 | 5373 | 0.54% of 1,000,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | B | enc_gt | four | true | 1000000 | 10802 | 10344 | 458 | 0 | 10802 | 1.08% of 1,000,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | baseline | four | false | 10000 | 2075 | 1960 | 115 | 0 | 2075 | 20.75% of 10,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | baseline | four | true | 10000 | 6453 | 6077 | 376 | 0 | 6453 | 64.53% of 10,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | enc | four | false | 10000 | 5373 | 5176 | 197 | 0 | 5373 | 53.73% of 10,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | enc | four | true | 10000 | 10802 | 10344 | 458 | 0 | 10802 | 108.02% of 10,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | enc_gt | four | false | 10000 | 5373 | 5176 | 197 | 0 | 5373 | 53.73% of 10,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | enc_gt | four | true | 10000 | 10802 | 10344 | 458 | 0 | 10802 | 108.02% of 10,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | baseline | four | false | 100000 | 2075 | 1960 | 115 | 0 | 2075 | 2.08% of 100,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | baseline | four | true | 100000 | 6453 | 6077 | 376 | 0 | 6453 | 6.45% of 100,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | enc | four | false | 100000 | 5373 | 5176 | 197 | 0 | 5373 | 5.37% of 100,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | enc | four | true | 100000 | 10802 | 10344 | 458 | 0 | 10802 | 10.80% of 100,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | enc_gt | four | false | 100000 | 5373 | 5176 | 197 | 0 | 5373 | 5.37% of 100,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | enc_gt | four | true | 100000 | 10802 | 10344 | 458 | 0 | 10802 | 10.80% of 100,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | baseline | four | false | 500000 | 2075 | 1960 | 115 | 0 | 2075 | 0.41% of 500,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | baseline | four | true | 500000 | 6453 | 6077 | 376 | 0 | 6453 | 1.29% of 500,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | enc | four | false | 500000 | 5373 | 5176 | 197 | 0 | 5373 | 1.07% of 500,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | enc | four | true | 500000 | 10802 | 10344 | 458 | 0 | 10802 | 2.16% of 500,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | enc_gt | four | false | 500000 | 5373 | 5176 | 197 | 0 | 5373 | 1.07% of 500,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | enc_gt | four | true | 500000 | 10802 | 10344 | 458 | 0 | 10802 | 2.16% of 500,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | baseline | four | false | 1000000 | 2075 | 1960 | 115 | 0 | 2075 | 0.21% of 1,000,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | baseline | four | true | 1000000 | 6453 | 6077 | 376 | 0 | 6453 | 0.65% of 1,000,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | enc | four | false | 1000000 | 5373 | 5176 | 197 | 0 | 5373 | 0.54% of 1,000,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | enc | four | true | 1000000 | 10802 | 10344 | 458 | 0 | 10802 | 1.08% of 1,000,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | enc_gt | four | false | 1000000 | 5373 | 5176 | 197 | 0 | 5373 | 0.54% of 1,000,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | G | enc_gt | four | true | 1000000 | 10802 | 10344 | 458 | 0 | 10802 | 1.08% of 1,000,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | baseline | four | false | 10000 | 2075 | 1960 | 115 | 0 | 2075 | 20.75% of 10,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | baseline | four | true | 10000 | 6453 | 6077 | 376 | 0 | 6453 | 64.53% of 10,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | enc | four | false | 10000 | 5373 | 5176 | 197 | 0 | 5373 | 53.73% of 10,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | enc | four | true | 10000 | 10802 | 10344 | 458 | 0 | 10802 | 108.02% of 10,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | enc_gt | four | false | 10000 | 5373 | 5176 | 197 | 0 | 5373 | 53.73% of 10,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | enc_gt | four | true | 10000 | 10802 | 10344 | 458 | 0 | 10802 | 108.02% of 10,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | baseline | four | false | 100000 | 2075 | 1960 | 115 | 0 | 2075 | 2.08% of 100,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | baseline | four | true | 100000 | 6453 | 6077 | 376 | 0 | 6453 | 6.45% of 100,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | enc | four | false | 100000 | 5373 | 5176 | 197 | 0 | 5373 | 5.37% of 100,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | enc | four | true | 100000 | 10802 | 10344 | 458 | 0 | 10802 | 10.80% of 100,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | enc_gt | four | false | 100000 | 5373 | 5176 | 197 | 0 | 5373 | 5.37% of 100,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | enc_gt | four | true | 100000 | 10802 | 10344 | 458 | 0 | 10802 | 10.80% of 100,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | baseline | four | false | 500000 | 2075 | 1960 | 115 | 0 | 2075 | 0.41% of 500,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | baseline | four | true | 500000 | 6453 | 6077 | 376 | 0 | 6453 | 1.29% of 500,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | enc | four | false | 500000 | 5373 | 5176 | 197 | 0 | 5373 | 1.07% of 500,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | enc | four | true | 500000 | 10802 | 10344 | 458 | 0 | 10802 | 2.16% of 500,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | enc_gt | four | false | 500000 | 5373 | 5176 | 197 | 0 | 5373 | 1.07% of 500,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | enc_gt | four | true | 500000 | 10802 | 10344 | 458 | 0 | 10802 | 2.16% of 500,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | baseline | four | false | 1000000 | 2075 | 1960 | 115 | 0 | 2075 | 0.21% of 1,000,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | baseline | four | true | 1000000 | 6453 | 6077 | 376 | 0 | 6453 | 0.65% of 1,000,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | enc | four | false | 1000000 | 5373 | 5176 | 197 | 0 | 5373 | 0.54% of 1,000,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | enc | four | true | 1000000 | 10802 | 10344 | 458 | 0 | 10802 | 1.08% of 1,000,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | enc_gt | four | false | 1000000 | 5373 | 5176 | 197 | 0 | 5373 | 0.54% of 1,000,000 bits
+compare_batch2_combined.csv | BarHarborPresunrise.exr | R | enc_gt | four | true | 1000000 | 10802 | 10344 | 458 | 0 | 10802 | 1.08% of 1,000,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | baseline | four | false | 10000 | 2075 | 1960 | 115 | 0 | 2075 | 20.75% of 10,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | baseline | four | true | 10000 | 6453 | 6077 | 376 | 0 | 6453 | 64.53% of 10,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | enc | four | false | 10000 | 5381 | 5184 | 197 | 0 | 5381 | 53.81% of 10,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | enc | four | true | 10000 | 10826 | 10368 | 458 | 0 | 10826 | 108.26% of 10,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | enc_gt | four | false | 10000 | 5381 | 5184 | 197 | 0 | 5381 | 53.81% of 10,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | enc_gt | four | true | 10000 | 10826 | 10368 | 458 | 0 | 10826 | 108.26% of 10,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | baseline | four | false | 100000 | 2075 | 1960 | 115 | 0 | 2075 | 2.08% of 100,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | baseline | four | true | 100000 | 6453 | 6077 | 376 | 0 | 6453 | 6.45% of 100,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | enc | four | false | 100000 | 5381 | 5184 | 197 | 0 | 5381 | 5.38% of 100,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | enc | four | true | 100000 | 10826 | 10368 | 458 | 0 | 10826 | 10.83% of 100,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | enc_gt | four | false | 100000 | 5381 | 5184 | 197 | 0 | 5381 | 5.38% of 100,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | enc_gt | four | true | 100000 | 10826 | 10368 | 458 | 0 | 10826 | 10.83% of 100,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | baseline | four | false | 500000 | 2075 | 1960 | 115 | 0 | 2075 | 0.41% of 500,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | baseline | four | true | 500000 | 6453 | 6077 | 376 | 0 | 6453 | 1.29% of 500,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | enc | four | false | 500000 | 5381 | 5184 | 197 | 0 | 5381 | 1.08% of 500,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | enc | four | true | 500000 | 10826 | 10368 | 458 | 0 | 10826 | 2.17% of 500,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | enc_gt | four | false | 500000 | 5381 | 5184 | 197 | 0 | 5381 | 1.08% of 500,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | enc_gt | four | true | 500000 | 10826 | 10368 | 458 | 0 | 10826 | 2.17% of 500,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | baseline | four | false | 1000000 | 2075 | 1960 | 115 | 0 | 2075 | 0.21% of 1,000,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | baseline | four | true | 1000000 | 6453 | 6077 | 376 | 0 | 6453 | 0.65% of 1,000,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | enc | four | false | 1000000 | 5381 | 5184 | 197 | 0 | 5381 | 0.54% of 1,000,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | enc | four | true | 1000000 | 10826 | 10368 | 458 | 0 | 10826 | 1.08% of 1,000,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | enc_gt | four | false | 1000000 | 5381 | 5184 | 197 | 0 | 5381 | 0.54% of 1,000,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | B | enc_gt | four | true | 1000000 | 10826 | 10368 | 458 | 0 | 10826 | 1.08% of 1,000,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | baseline | four | false | 10000 | 2075 | 1960 | 115 | 0 | 2075 | 20.75% of 10,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | baseline | four | true | 10000 | 6453 | 6077 | 376 | 0 | 6453 | 64.53% of 10,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | enc | four | false | 10000 | 5381 | 5184 | 197 | 0 | 5381 | 53.81% of 10,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | enc | four | true | 10000 | 10826 | 10368 | 458 | 0 | 10826 | 108.26% of 10,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | enc_gt | four | false | 10000 | 5381 | 5184 | 197 | 0 | 5381 | 53.81% of 10,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | enc_gt | four | true | 10000 | 10826 | 10368 | 458 | 0 | 10826 | 108.26% of 10,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | baseline | four | false | 100000 | 2075 | 1960 | 115 | 0 | 2075 | 2.08% of 100,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | baseline | four | true | 100000 | 6453 | 6077 | 376 | 0 | 6453 | 6.45% of 100,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | enc | four | false | 100000 | 5381 | 5184 | 197 | 0 | 5381 | 5.38% of 100,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | enc | four | true | 100000 | 10826 | 10368 | 458 | 0 | 10826 | 10.83% of 100,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | enc_gt | four | false | 100000 | 5381 | 5184 | 197 | 0 | 5381 | 5.38% of 100,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | enc_gt | four | true | 100000 | 10826 | 10368 | 458 | 0 | 10826 | 10.83% of 100,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | baseline | four | false | 500000 | 2075 | 1960 | 115 | 0 | 2075 | 0.41% of 500,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | baseline | four | true | 500000 | 6453 | 6077 | 376 | 0 | 6453 | 1.29% of 500,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | enc | four | false | 500000 | 5381 | 5184 | 197 | 0 | 5381 | 1.08% of 500,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | enc | four | true | 500000 | 10826 | 10368 | 458 | 0 | 10826 | 2.17% of 500,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | enc_gt | four | false | 500000 | 5381 | 5184 | 197 | 0 | 5381 | 1.08% of 500,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | enc_gt | four | true | 500000 | 10826 | 10368 | 458 | 0 | 10826 | 2.17% of 500,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | baseline | four | false | 1000000 | 2075 | 1960 | 115 | 0 | 2075 | 0.21% of 1,000,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | baseline | four | true | 1000000 | 6453 | 6077 | 376 | 0 | 6453 | 0.65% of 1,000,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | enc | four | false | 1000000 | 5381 | 5184 | 197 | 0 | 5381 | 0.54% of 1,000,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | enc | four | true | 1000000 | 10826 | 10368 | 458 | 0 | 10826 | 1.08% of 1,000,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | enc_gt | four | false | 1000000 | 5381 | 5184 | 197 | 0 | 5381 | 0.54% of 1,000,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | G | enc_gt | four | true | 1000000 | 10826 | 10368 | 458 | 0 | 10826 | 1.08% of 1,000,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | baseline | four | false | 10000 | 2075 | 1960 | 115 | 0 | 2075 | 20.75% of 10,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | baseline | four | true | 10000 | 6453 | 6077 | 376 | 0 | 6453 | 64.53% of 10,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | enc | four | false | 10000 | 5381 | 5184 | 197 | 0 | 5381 | 53.81% of 10,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | enc | four | true | 10000 | 10826 | 10368 | 458 | 0 | 10826 | 108.26% of 10,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | enc_gt | four | false | 10000 | 5381 | 5184 | 197 | 0 | 5381 | 53.81% of 10,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | enc_gt | four | true | 10000 | 10826 | 10368 | 458 | 0 | 10826 | 108.26% of 10,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | baseline | four | false | 100000 | 2075 | 1960 | 115 | 0 | 2075 | 2.08% of 100,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | baseline | four | true | 100000 | 6453 | 6077 | 376 | 0 | 6453 | 6.45% of 100,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | enc | four | false | 100000 | 5381 | 5184 | 197 | 0 | 5381 | 5.38% of 100,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | enc | four | true | 100000 | 10826 | 10368 | 458 | 0 | 10826 | 10.83% of 100,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | enc_gt | four | false | 100000 | 5381 | 5184 | 197 | 0 | 5381 | 5.38% of 100,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | enc_gt | four | true | 100000 | 10826 | 10368 | 458 | 0 | 10826 | 10.83% of 100,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | baseline | four | false | 500000 | 2075 | 1960 | 115 | 0 | 2075 | 0.41% of 500,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | baseline | four | true | 500000 | 6453 | 6077 | 376 | 0 | 6453 | 1.29% of 500,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | enc | four | false | 500000 | 5381 | 5184 | 197 | 0 | 5381 | 1.08% of 500,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | enc | four | true | 500000 | 10826 | 10368 | 458 | 0 | 10826 | 2.17% of 500,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | enc_gt | four | false | 500000 | 5381 | 5184 | 197 | 0 | 5381 | 1.08% of 500,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | enc_gt | four | true | 500000 | 10826 | 10368 | 458 | 0 | 10826 | 2.17% of 500,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | baseline | four | false | 1000000 | 2075 | 1960 | 115 | 0 | 2075 | 0.21% of 1,000,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | baseline | four | true | 1000000 | 6453 | 6077 | 376 | 0 | 6453 | 0.65% of 1,000,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | enc | four | false | 1000000 | 5381 | 5184 | 197 | 0 | 5381 | 0.54% of 1,000,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | enc | four | true | 1000000 | 10826 | 10368 | 458 | 0 | 10826 | 1.08% of 1,000,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | enc_gt | four | false | 1000000 | 5381 | 5184 | 197 | 0 | 5381 | 0.54% of 1,000,000 bits
+compare_batch2_combined.csv | LasVegasStore.exr | R | enc_gt | four | true | 1000000 | 10826 | 10368 | 458 | 0 | 10826 | 1.08% of 1,000,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | baseline | four | false | 10000 | 2103 | 1988 | 115 | 0 | 2103 | 21.03% of 10,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | baseline | four | true | 10000 | 6544 | 6168 | 376 | 0 | 6544 | 65.44% of 10,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | enc | four | false | 10000 | 6277 | 6080 | 197 | 0 | 6277 | 62.77% of 10,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | enc | four | true | 10000 | 12618 | 12160 | 458 | 0 | 12618 | 126.18% of 10,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | enc_gt | four | false | 10000 | 6277 | 6080 | 197 | 0 | 6277 | 62.77% of 10,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | enc_gt | four | true | 10000 | 12618 | 12160 | 458 | 0 | 12618 | 126.18% of 10,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | baseline | four | false | 100000 | 2103 | 1988 | 115 | 0 | 2103 | 2.10% of 100,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | baseline | four | true | 100000 | 6544 | 6168 | 376 | 0 | 6544 | 6.54% of 100,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | enc | four | false | 100000 | 6277 | 6080 | 197 | 0 | 6277 | 6.28% of 100,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | enc | four | true | 100000 | 12618 | 12160 | 458 | 0 | 12618 | 12.62% of 100,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | enc_gt | four | false | 100000 | 6277 | 6080 | 197 | 0 | 6277 | 6.28% of 100,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | enc_gt | four | true | 100000 | 12618 | 12160 | 458 | 0 | 12618 | 12.62% of 100,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | baseline | four | false | 500000 | 2103 | 1988 | 115 | 0 | 2103 | 0.42% of 500,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | baseline | four | true | 500000 | 6544 | 6168 | 376 | 0 | 6544 | 1.31% of 500,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | enc | four | false | 500000 | 6277 | 6080 | 197 | 0 | 6277 | 1.26% of 500,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | enc | four | true | 500000 | 12618 | 12160 | 458 | 0 | 12618 | 2.52% of 500,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | enc_gt | four | false | 500000 | 6277 | 6080 | 197 | 0 | 6277 | 1.26% of 500,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | enc_gt | four | true | 500000 | 12618 | 12160 | 458 | 0 | 12618 | 2.52% of 500,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | baseline | four | false | 1000000 | 2103 | 1988 | 115 | 0 | 2103 | 0.21% of 1,000,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | baseline | four | true | 1000000 | 6544 | 6168 | 376 | 0 | 6544 | 0.65% of 1,000,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | enc | four | false | 1000000 | 6277 | 6080 | 197 | 0 | 6277 | 0.63% of 1,000,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | enc | four | true | 1000000 | 12618 | 12160 | 458 | 0 | 12618 | 1.26% of 1,000,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | enc_gt | four | false | 1000000 | 6277 | 6080 | 197 | 0 | 6277 | 0.63% of 1,000,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | B | enc_gt | four | true | 1000000 | 12618 | 12160 | 458 | 0 | 12618 | 1.26% of 1,000,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | baseline | four | false | 10000 | 2103 | 1988 | 115 | 0 | 2103 | 21.03% of 10,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | baseline | four | true | 10000 | 6544 | 6168 | 376 | 0 | 6544 | 65.44% of 10,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | enc | four | false | 10000 | 6277 | 6080 | 197 | 0 | 6277 | 62.77% of 10,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | enc | four | true | 10000 | 12618 | 12160 | 458 | 0 | 12618 | 126.18% of 10,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | enc_gt | four | false | 10000 | 6277 | 6080 | 197 | 0 | 6277 | 62.77% of 10,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | enc_gt | four | true | 10000 | 12618 | 12160 | 458 | 0 | 12618 | 126.18% of 10,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | baseline | four | false | 100000 | 2103 | 1988 | 115 | 0 | 2103 | 2.10% of 100,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | baseline | four | true | 100000 | 6544 | 6168 | 376 | 0 | 6544 | 6.54% of 100,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | enc | four | false | 100000 | 6277 | 6080 | 197 | 0 | 6277 | 6.28% of 100,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | enc | four | true | 100000 | 12618 | 12160 | 458 | 0 | 12618 | 12.62% of 100,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | enc_gt | four | false | 100000 | 6277 | 6080 | 197 | 0 | 6277 | 6.28% of 100,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | enc_gt | four | true | 100000 | 12618 | 12160 | 458 | 0 | 12618 | 12.62% of 100,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | baseline | four | false | 500000 | 2103 | 1988 | 115 | 0 | 2103 | 0.42% of 500,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | baseline | four | true | 500000 | 6544 | 6168 | 376 | 0 | 6544 | 1.31% of 500,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | enc | four | false | 500000 | 6277 | 6080 | 197 | 0 | 6277 | 1.26% of 500,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | enc | four | true | 500000 | 12618 | 12160 | 458 | 0 | 12618 | 2.52% of 500,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | enc_gt | four | false | 500000 | 6277 | 6080 | 197 | 0 | 6277 | 1.26% of 500,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | enc_gt | four | true | 500000 | 12618 | 12160 | 458 | 0 | 12618 | 2.52% of 500,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | baseline | four | false | 1000000 | 2103 | 1988 | 115 | 0 | 2103 | 0.21% of 1,000,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | baseline | four | true | 1000000 | 6544 | 6168 | 376 | 0 | 6544 | 0.65% of 1,000,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | enc | four | false | 1000000 | 6277 | 6080 | 197 | 0 | 6277 | 0.63% of 1,000,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | enc | four | true | 1000000 | 12618 | 12160 | 458 | 0 | 12618 | 1.26% of 1,000,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | enc_gt | four | false | 1000000 | 6277 | 6080 | 197 | 0 | 6277 | 0.63% of 1,000,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | G | enc_gt | four | true | 1000000 | 12618 | 12160 | 458 | 0 | 12618 | 1.26% of 1,000,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | baseline | four | false | 10000 | 2103 | 1988 | 115 | 0 | 2103 | 21.03% of 10,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | baseline | four | true | 10000 | 6544 | 6168 | 376 | 0 | 6544 | 65.44% of 10,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | enc | four | false | 10000 | 6277 | 6080 | 197 | 0 | 6277 | 62.77% of 10,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | enc | four | true | 10000 | 12618 | 12160 | 458 | 0 | 12618 | 126.18% of 10,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | enc_gt | four | false | 10000 | 6277 | 6080 | 197 | 0 | 6277 | 62.77% of 10,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | enc_gt | four | true | 10000 | 12618 | 12160 | 458 | 0 | 12618 | 126.18% of 10,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | baseline | four | false | 100000 | 2103 | 1988 | 115 | 0 | 2103 | 2.10% of 100,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | baseline | four | true | 100000 | 6544 | 6168 | 376 | 0 | 6544 | 6.54% of 100,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | enc | four | false | 100000 | 6277 | 6080 | 197 | 0 | 6277 | 6.28% of 100,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | enc | four | true | 100000 | 12618 | 12160 | 458 | 0 | 12618 | 12.62% of 100,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | enc_gt | four | false | 100000 | 6277 | 6080 | 197 | 0 | 6277 | 6.28% of 100,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | enc_gt | four | true | 100000 | 12618 | 12160 | 458 | 0 | 12618 | 12.62% of 100,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | baseline | four | false | 500000 | 2103 | 1988 | 115 | 0 | 2103 | 0.42% of 500,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | baseline | four | true | 500000 | 6544 | 6168 | 376 | 0 | 6544 | 1.31% of 500,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | enc | four | false | 500000 | 6277 | 6080 | 197 | 0 | 6277 | 1.26% of 500,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | enc | four | true | 500000 | 12618 | 12160 | 458 | 0 | 12618 | 2.52% of 500,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | enc_gt | four | false | 500000 | 6277 | 6080 | 197 | 0 | 6277 | 1.26% of 500,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | enc_gt | four | true | 500000 | 12618 | 12160 | 458 | 0 | 12618 | 2.52% of 500,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | baseline | four | false | 1000000 | 2103 | 1988 | 115 | 0 | 2103 | 0.21% of 1,000,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | baseline | four | true | 1000000 | 6544 | 6168 | 376 | 0 | 6544 | 0.65% of 1,000,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | enc | four | false | 1000000 | 6277 | 6080 | 197 | 0 | 6277 | 0.63% of 1,000,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | enc | four | true | 1000000 | 12618 | 12160 | 458 | 0 | 12618 | 1.26% of 1,000,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | enc_gt | four | false | 1000000 | 6277 | 6080 | 197 | 0 | 6277 | 0.63% of 1,000,000 bits
+compare_batch2_combined.csv | WillyDesk.exr | R | enc_gt | four | true | 1000000 | 12618 | 12160 | 458 | 0 | 12618 | 1.26% of 1,000,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | B | baseline | four | false | 10000 | 1890 | 1780 | 110 | 0 | 1890 | 18.90% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | B | enc | four | false | 10000 | 3008 | 2816 | 192 | 0 | 3008 | 30.08% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | B | enc_gt | four | false | 10000 | 3008 | 2816 | 192 | 0 | 3008 | 30.08% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | B | baseline | four | false | 100000 | 1890 | 1780 | 110 | 0 | 1890 | 1.89% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | B | enc | four | false | 100000 | 3008 | 2816 | 192 | 0 | 3008 | 3.01% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | B | enc_gt | four | false | 100000 | 3008 | 2816 | 192 | 0 | 3008 | 3.01% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | B | baseline | four | false | 500000 | 1890 | 1780 | 110 | 0 | 1890 | 0.38% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | B | enc | four | false | 500000 | 3008 | 2816 | 192 | 0 | 3008 | 0.60% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | B | enc_gt | four | false | 500000 | 3008 | 2816 | 192 | 0 | 3008 | 0.60% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | G | baseline | four | false | 10000 | 1890 | 1780 | 110 | 0 | 1890 | 18.90% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | G | enc | four | false | 10000 | 3008 | 2816 | 192 | 0 | 3008 | 30.08% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | G | enc_gt | four | false | 10000 | 3008 | 2816 | 192 | 0 | 3008 | 30.08% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | G | baseline | four | false | 100000 | 1890 | 1780 | 110 | 0 | 1890 | 1.89% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | G | enc | four | false | 100000 | 3008 | 2816 | 192 | 0 | 3008 | 3.01% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | G | enc_gt | four | false | 100000 | 3008 | 2816 | 192 | 0 | 3008 | 3.01% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | G | baseline | four | false | 500000 | 1890 | 1780 | 110 | 0 | 1890 | 0.38% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | G | enc | four | false | 500000 | 3008 | 2816 | 192 | 0 | 3008 | 0.60% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | G | enc_gt | four | false | 500000 | 3008 | 2816 | 192 | 0 | 3008 | 0.60% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | R | baseline | four | false | 10000 | 1890 | 1780 | 110 | 0 | 1890 | 18.90% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | R | enc | four | false | 10000 | 3008 | 2816 | 192 | 0 | 3008 | 30.08% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | R | enc_gt | four | false | 10000 | 3008 | 2816 | 192 | 0 | 3008 | 30.08% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | R | baseline | four | false | 100000 | 1890 | 1780 | 110 | 0 | 1890 | 1.89% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | R | enc | four | false | 100000 | 3008 | 2816 | 192 | 0 | 3008 | 3.01% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | R | enc_gt | four | false | 100000 | 3008 | 2816 | 192 | 0 | 3008 | 3.01% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | R | baseline | four | false | 500000 | 1890 | 1780 | 110 | 0 | 1890 | 0.38% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | R | enc | four | false | 500000 | 3008 | 2816 | 192 | 0 | 3008 | 0.60% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | LuxoDoubleChecker.exr | R | enc_gt | four | false | 500000 | 3008 | 2816 | 192 | 0 | 3008 | 0.60% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | B | baseline | four | false | 10000 | 2803 | 2688 | 115 | 0 | 2803 | 28.03% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | B | enc | four | false | 10000 | 5461 | 5264 | 197 | 0 | 5461 | 54.61% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | B | enc_gt | four | false | 10000 | 5365 | 5168 | 197 | 0 | 5365 | 53.65% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | B | baseline | four | false | 100000 | 2803 | 2688 | 115 | 0 | 2803 | 2.80% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | B | enc | four | false | 100000 | 5461 | 5264 | 197 | 0 | 5461 | 5.46% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | B | enc_gt | four | false | 100000 | 5365 | 5168 | 197 | 0 | 5365 | 5.37% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | B | baseline | four | false | 500000 | 2803 | 2688 | 115 | 0 | 2803 | 0.56% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | B | enc | four | false | 500000 | 5461 | 5264 | 197 | 0 | 5461 | 1.09% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | B | enc_gt | four | false | 500000 | 5365 | 5168 | 197 | 0 | 5365 | 1.07% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | G | baseline | four | false | 10000 | 2075 | 1960 | 115 | 0 | 2075 | 20.75% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | G | enc | four | false | 10000 | 5365 | 5168 | 197 | 0 | 5365 | 53.65% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | G | enc_gt | four | false | 10000 | 5365 | 5168 | 197 | 0 | 5365 | 53.65% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | G | baseline | four | false | 100000 | 2075 | 1960 | 115 | 0 | 2075 | 2.08% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | G | enc | four | false | 100000 | 5365 | 5168 | 197 | 0 | 5365 | 5.37% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | G | enc_gt | four | false | 100000 | 5365 | 5168 | 197 | 0 | 5365 | 5.37% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | G | baseline | four | false | 500000 | 2075 | 1960 | 115 | 0 | 2075 | 0.41% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | G | enc | four | false | 500000 | 5365 | 5168 | 197 | 0 | 5365 | 1.07% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | G | enc_gt | four | false | 500000 | 5365 | 5168 | 197 | 0 | 5365 | 1.07% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | R | baseline | four | false | 10000 | 2075 | 1960 | 115 | 0 | 2075 | 20.75% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | R | enc | four | false | 10000 | 5365 | 5168 | 197 | 0 | 5365 | 53.65% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | R | enc_gt | four | false | 10000 | 5365 | 5168 | 197 | 0 | 5365 | 53.65% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | R | baseline | four | false | 100000 | 2075 | 1960 | 115 | 0 | 2075 | 2.08% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | R | enc | four | false | 100000 | 5365 | 5168 | 197 | 0 | 5365 | 5.37% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | R | enc_gt | four | false | 100000 | 5365 | 5168 | 197 | 0 | 5365 | 5.37% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | R | baseline | four | false | 500000 | 2075 | 1960 | 115 | 0 | 2075 | 0.41% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | R | enc | four | false | 500000 | 5365 | 5168 | 197 | 0 | 5365 | 1.07% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | NiagaraFalls.exr | R | enc_gt | four | false | 500000 | 5365 | 5168 | 197 | 0 | 5365 | 1.07% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | B | baseline | four | false | 10000 | 2447 | 2332 | 115 | 0 | 2447 | 24.47% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | B | enc | four | false | 10000 | 5189 | 4992 | 197 | 0 | 5189 | 51.89% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | B | enc_gt | four | false | 10000 | 5141 | 4944 | 197 | 0 | 5141 | 51.41% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | B | baseline | four | false | 100000 | 2447 | 2332 | 115 | 0 | 2447 | 2.45% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | B | enc | four | false | 100000 | 5189 | 4992 | 197 | 0 | 5189 | 5.19% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | B | enc_gt | four | false | 100000 | 5141 | 4944 | 197 | 0 | 5141 | 5.14% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | B | baseline | four | false | 500000 | 2447 | 2332 | 115 | 0 | 2447 | 0.49% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | B | enc | four | false | 500000 | 5189 | 4992 | 197 | 0 | 5189 | 1.04% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | B | enc_gt | four | false | 500000 | 5141 | 4944 | 197 | 0 | 5141 | 1.03% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | G | baseline | four | false | 10000 | 2067 | 1952 | 115 | 0 | 2067 | 20.67% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | G | enc | four | false | 10000 | 5141 | 4944 | 197 | 0 | 5141 | 51.41% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | G | enc_gt | four | false | 10000 | 5141 | 4944 | 197 | 0 | 5141 | 51.41% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | G | baseline | four | false | 100000 | 2067 | 1952 | 115 | 0 | 2067 | 2.07% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | G | enc | four | false | 100000 | 5141 | 4944 | 197 | 0 | 5141 | 5.14% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | G | enc_gt | four | false | 100000 | 5141 | 4944 | 197 | 0 | 5141 | 5.14% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | G | baseline | four | false | 500000 | 2067 | 1952 | 115 | 0 | 2067 | 0.41% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | G | enc | four | false | 500000 | 5141 | 4944 | 197 | 0 | 5141 | 1.03% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | G | enc_gt | four | false | 500000 | 5141 | 4944 | 197 | 0 | 5141 | 1.03% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | R | baseline | four | false | 10000 | 2067 | 1952 | 115 | 0 | 2067 | 20.67% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | R | enc | four | false | 10000 | 5141 | 4944 | 197 | 0 | 5141 | 51.41% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | R | enc_gt | four | false | 10000 | 5141 | 4944 | 197 | 0 | 5141 | 51.41% of 10,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | R | baseline | four | false | 100000 | 2067 | 1952 | 115 | 0 | 2067 | 2.07% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | R | enc | four | false | 100000 | 5141 | 4944 | 197 | 0 | 5141 | 5.14% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | R | enc_gt | four | false | 100000 | 5141 | 4944 | 197 | 0 | 5141 | 5.14% of 100,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | R | baseline | four | false | 500000 | 2067 | 1952 | 115 | 0 | 2067 | 0.41% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | R | enc | four | false | 500000 | 5141 | 4944 | 197 | 0 | 5141 | 1.03% of 500,000 bits
+compare_methods_enc_gt_fixed/compare_methods.csv | PeckLake.exr | R | enc_gt | four | false | 500000 | 5141 | 4944 | 197 | 0 | 5141 | 1.03% of 500,000 bits
+stage5_trial/cnn/compare_methods.csv | LuxoDoubleChecker.exr | R | enc | cnn | false | 10000 | 3016 | 2816 | 200 | 8 | 3016 | 30.16% of 10,000 bits
+stage5_trial/cnn/compare_methods.csv | LuxoDoubleChecker.exr | R | enc_gt | cnn | false | 10000 | 3016 | 2816 | 200 | 8 | 3016 | 30.16% of 10,000 bits
+stage5_trial/cnn/compare_methods.csv | LuxoDoubleChecker.exr | R | enc | cnn | false | 100000 | 3016 | 2816 | 200 | 8 | 3016 | 3.02% of 100,000 bits
+stage5_trial/cnn/compare_methods.csv | LuxoDoubleChecker.exr | R | enc_gt | cnn | false | 100000 | 3016 | 2816 | 200 | 8 | 3016 | 3.02% of 100,000 bits
+stage5_trial/cnn_peck/compare_methods.csv | PeckLake.exr | R | enc | cnn | false | 10000 | 5149 | 4944 | 205 | 8 | 5149 | 51.49% of 10,000 bits
+stage5_trial/cnn_peck/compare_methods.csv | PeckLake.exr | R | enc_gt | cnn | false | 10000 | 5149 | 4944 | 205 | 8 | 5149 | 51.49% of 10,000 bits
+stage5_trial/cnn_peck/compare_methods.csv | PeckLake.exr | R | enc | cnn | false | 100000 | 5149 | 4944 | 205 | 8 | 5149 | 5.15% of 100,000 bits
+stage5_trial/cnn_peck/compare_methods.csv | PeckLake.exr | R | enc_gt | cnn | false | 100000 | 5149 | 4944 | 205 | 8 | 5149 | 5.15% of 100,000 bits
+stage5_trial/four/compare_methods.csv | LuxoDoubleChecker.exr | R | enc | four | false | 10000 | 3008 | 2816 | 192 | 0 | 3008 | 30.08% of 10,000 bits
+stage5_trial/four/compare_methods.csv | LuxoDoubleChecker.exr | R | enc_gt | four | false | 10000 | 3008 | 2816 | 192 | 0 | 3008 | 30.08% of 10,000 bits
+stage5_trial/four/compare_methods.csv | LuxoDoubleChecker.exr | R | enc | four | false | 100000 | 3008 | 2816 | 192 | 0 | 3008 | 3.01% of 100,000 bits
+stage5_trial/four/compare_methods.csv | LuxoDoubleChecker.exr | R | enc_gt | four | false | 100000 | 3008 | 2816 | 192 | 0 | 3008 | 3.01% of 100,000 bits
+stage5_trial/four_peck/compare_methods.csv | PeckLake.exr | R | enc | four | false | 10000 | 5141 | 4944 | 197 | 0 | 5141 | 51.41% of 10,000 bits
+stage5_trial/four_peck/compare_methods.csv | PeckLake.exr | R | enc_gt | four | false | 10000 | 5141 | 4944 | 197 | 0 | 5141 | 51.41% of 10,000 bits
+stage5_trial/four_peck/compare_methods.csv | PeckLake.exr | R | enc | four | false | 100000 | 5141 | 4944 | 197 | 0 | 5141 | 5.14% of 100,000 bits
+stage5_trial/four_peck/compare_methods.csv | PeckLake.exr | R | enc_gt | four | false | 100000 | 5141 | 4944 | 197 | 0 | 5141 | 5.14% of 100,000 bits
+
+Counted: embedded header bit positions (including the encoded location map and any fixed header fields) as total side information. The predictor-calibration count is shown separately as a subset already inside that header. Not counted: payload bits, carrier pixels outside the header, or runtime/metadata.
