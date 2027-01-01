@@ -1,0 +1,8 @@
+{
+  "dataset": "synthetic_constant_128x128_uint16",
+  "method": "enc",
+  "payload_seed": 20270105,
+  "payload_size": 256,
+  "marked_carrier_sha256": "8c4f8779c75f00d58205392dec23941bc6f409cc1b421fcf02d63f91f1506dea",
+  "metadata_sha256": "b79f574c700217f4529b3d4a61a2996d423ae52038aa0ccd404057079eba05fd"
+}

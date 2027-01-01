@@ -114,6 +114,16 @@ Write to a new folder so existing reports are not overwritten:
 python -c "from pathlib import Path; from experiments.hdr_embedding.run_compare import run_compare; run_compare(report_dir=Path(r'reports/hdr/compare_methods_new'))"
 ```
 
+For ordered `enc` and `enc_gt`, `--compact-header` opts into a one-bit
+location-map flag when the map has no boundary pixels; otherwise the usual
+compressed map is retained. The decoder reads this choice from the header.
+The compact form also uses the existing zero-map count field for a single-bit
+header integrity check. The option is off by default:
+
+```
+python -m experiments.hdr_embedding.run_compare --compact-header --images BarHarborPresunrise.exr --channels B --methods enc enc_gt --payloads 10000 --report-dir reports/hdr/compact_header_trial
+```
+
 ### Results (LuxoDoubleChecker, NiagaraFalls, PeckLake; payloads 10k, 100k, 500k bits)
 
 See `reports/hdr/compare_methods_new/compare_methods.csv`. Exact image and message recovery held on all 81 runs.
