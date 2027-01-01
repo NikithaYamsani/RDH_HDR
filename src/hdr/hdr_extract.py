@@ -226,20 +226,22 @@ def _extract_extended_uint16(
     pointer += mn
     number0 = _bits_to_int(fixed_header[pointer:pointer + mn])
 
-    total_header_size = fixed_header_size + encoded_location_size
-    if encoded_header_size != total_header_size:
-        raise HdrHeaderError("Decoded extended header size is inconsistent")
+    compact_map = method in ("enc", "enc_gt") and encoded_location_size == 1
+    if compact_map:
+        total_header_size = encoded_header_size
+        compact_map_area_size = total_header_size - fixed_header_size
+        if compact_map_area_size < 1:
+            raise HdrHeaderError("Compact location-map area is too small")
+    else:
+        total_header_size = fixed_header_size + encoded_location_size
+        compact_map_area_size = 0
+        if encoded_header_size != total_header_size:
+            raise HdrHeaderError("Decoded extended header size is inconsistent")
     if total_header_size > len(coordinates):
         raise HdrHeaderError("Extended header exceeds parity region")
 
     tail_coordinates = coordinates[-total_header_size:]
     location_start = len(coordinates) - total_header_size
-    location_rows, location_cols = coordinates[
-        location_start:location_start + encoded_location_size
-    ].T
-    location_bits = (
-        watermarked[location_rows, location_cols] & np.uint16(1)
-    ).tolist()
     confidence_prediction = None
     cached_predictions = None
     if ordering_mode == "confidence":
@@ -273,13 +275,47 @@ def _extract_extended_uint16(
     header_mask = np.zeros(order.size, dtype=bool)
     header_mask[header_order_indices] = True
     embedding_order_indices = np.flatnonzero(~header_mask)
-    if number0 + number1 != embedding_order_indices.size:
-        raise HdrHeaderError("Location-map counts do not match parity region")
-    active_map = _decompress_ordered_location_map(
-        location_bits,
-        [number0, number1],
-        int(embedding_order_indices.size),
-    )
+    if compact_map:
+        map_area_coordinates = coordinates[
+            location_start:location_start + compact_map_area_size
+        ]
+        map_rows, map_cols = map_area_coordinates.T
+        map_area_bits = (
+            watermarked[map_rows, map_cols] & np.uint16(1)
+        ).tolist()
+        if not map_area_bits or map_area_bits[0] != 1 or any(map_area_bits[1:]):
+            raise HdrHeaderError("Invalid compact location-map flag or padding")
+        if number0 != embedding_order_indices.size or number1 not in (0, 1):
+            raise HdrHeaderError("Compact location-map counts are inconsistent")
+        header_rows, header_cols = tail_coordinates.T
+        header_bits = (
+            watermarked[header_rows, header_cols] & np.uint16(1)
+        ).tolist()
+        parity_start = compact_map_area_size + 3 * mn
+        parity_end = parity_start + mn
+        if parity_end > len(header_bits):
+            raise HdrHeaderError("Compact header parity field is out of bounds")
+        calculated_parity = (
+            sum(header_bits[:parity_start])
+            + sum(header_bits[parity_end:])
+        ) & 1
+        if calculated_parity != number1:
+            raise HdrHeaderError("Compact header parity check failed")
+        active_map = np.zeros(embedding_order_indices.size, dtype=np.uint8)
+    else:
+        if number0 + number1 != embedding_order_indices.size:
+            raise HdrHeaderError("Location-map counts do not match parity region")
+        location_rows, location_cols = coordinates[
+            location_start:location_start + encoded_location_size
+        ].T
+        location_bits = (
+            watermarked[location_rows, location_cols] & np.uint16(1)
+        ).tolist()
+        active_map = _decompress_ordered_location_map(
+            location_bits,
+            [number0, number1],
+            int(embedding_order_indices.size),
+        )
 
     ordered_coordinates = coordinates[order]
     data_coordinates = ordered_coordinates[embedding_order_indices]
@@ -494,7 +530,8 @@ def extract_uint16(
     extension = (
         watermarked[extension_rows, extension_cols] & np.uint16(1)
     ).tolist()
-    if _bits_to_int(extension[:64]) == _EXTENDED_HEADER_MAGIC:
+    extension_magic = _bits_to_int(extension[:64])
+    if extension_magic == _EXTENDED_HEADER_MAGIC:
         return _extract_extended_uint16(
             watermarked,
             coordinates,
@@ -504,6 +541,8 @@ def extract_uint16(
             predictor=predictor,
             ordering_mode=ordering_mode,
         )
+    if (extension_magic ^ _EXTENDED_HEADER_MAGIC).bit_count() == 1:
+        raise HdrHeaderError("Extended header magic is corrupted")
     if predictor == "cnn":
         raise HdrHeaderError("predictor='cnn' requires an enc or enc_gt extended header")
 

@@ -1,0 +1,372 @@
+PS-5 LSBC ordering counterexample
+Four standard test images, each resized to 512x512 grayscale float64.
+Two sequential embedding passes, 10000 payload bits per pass (20000 total).
+Message seed: NumPy RandomState(1234 + 10000), shared across images and orderings.
+Encoder ordering follows code/rdh_fixed.py::_hs_core: column-major coordinates and stable ascending argsort, computed from each pass input.
+Decoder ordering follows code/decode.py::decode_pass via code/diag.py::order, computed from the marked image at extraction time.
+Prefix metric is |encoder_order[:N] - decoder_order[:N]| as sets, where N = 10,000 + stored header size.
+
+LSBC window parity relative to target (i, j):
+  left (i, j-1): opposite parity
+  lower-left (i+1, j-1): same parity
+  below (i+1, j): opposite parity
+  lower-right (i+1, j+1): same parity
+  right (i, j+1): opposite parity
+For spread4, left, up, right, and down are all opposite parity.
+
+Summary (encoder-prefix coordinates absent from decoder prefix; each value is pass 0 / pass 1):
+Lena.bmp | LSBC mean | pass0=332 | pass1=402
+Lena.bmp | LSBC spread | pass0=1654 | pass1=1458
+Lena.bmp | spread4 | pass0=0 | pass1=0
+Barbara.bmp | LSBC mean | pass0=155 | pass1=225
+Barbara.bmp | LSBC spread | pass0=1790 | pass1=1744
+Barbara.bmp | spread4 | pass0=0 | pass1=0
+Peppers.bmp | LSBC mean | pass0=85 | pass1=161
+Peppers.bmp | LSBC spread | pass0=1763 | pass1=1500
+Peppers.bmp | spread4 | pass0=0 | pass1=0
+yacht.bmp | LSBC mean | pass0=126 | pass1=175
+yacht.bmp | LSBC spread | pass0=1916 | pass1=1695
+yacht.bmp | spread4 | pass0=0 | pass1=0
+### Lena.bmp - LSBC mean
+  Pass 0 (LSBC mean)
+    Order length: 130050
+    Embedded header size: 109
+    Prefix N requested: 10109
+    Encoder-prefix coordinates absent from decoder prefix: 332
+    Full-order positions differing: 50599
+    First divergent index (zero-based): 0
+    Encoder coordinate: (np.int64(308), np.int64(186))
+    Decoder coordinate: (np.int64(434), np.int64(364))
+    LSBC-window neighbours around encoder coordinate (308, 186):
+      left (308, 185): encoder-input=30, decoder-input=30, changed=False
+      lower-left (309, 185): encoder-input=29, decoder-input=30, changed=True
+      below (309, 186): encoder-input=27, decoder-input=27, changed=False
+      lower-right (309, 187): encoder-input=28, decoder-input=29, changed=True
+      right (308, 187): encoder-input=27, decoder-input=27, changed=False
+  Pass 1 (LSBC mean)
+    Order length: 130050
+    Embedded header size: 109
+    Prefix N requested: 10109
+    Encoder-prefix coordinates absent from decoder prefix: 402
+    Full-order positions differing: 51586
+    First divergent index (zero-based): 1
+    Encoder coordinate: (np.int64(229), np.int64(234))
+    Decoder coordinate: (np.int64(69), np.int64(508))
+    LSBC-window neighbours around encoder coordinate (229, 234):
+      left (229, 233): encoder-input=23, decoder-input=23, changed=False
+      lower-left (230, 233): encoder-input=29, decoder-input=31, changed=True
+      below (230, 234): encoder-input=27, decoder-input=27, changed=False
+      lower-right (230, 235): encoder-input=32, decoder-input=35, changed=True
+      right (229, 235): encoder-input=25, decoder-input=25, changed=False
+
+### Lena.bmp - LSBC spread
+  Pass 0 (LSBC spread)
+    Order length: 130050
+    Embedded header size: 109
+    Prefix N requested: 10109
+    Encoder-prefix coordinates absent from decoder prefix: 1654
+    Full-order positions differing: 123043
+    First divergent index (zero-based): 0
+    Encoder coordinate: (np.int64(1), np.int64(1))
+    Decoder coordinate: (np.int64(3), np.int64(1))
+    LSBC-window neighbours around encoder coordinate (1, 1):
+      left (1, 0): encoder-input=162, decoder-input=162, changed=False
+      lower-left (2, 0): encoder-input=162, decoder-input=162, changed=False
+      below (2, 1): encoder-input=162, decoder-input=162, changed=False
+      lower-right (2, 2): encoder-input=162, decoder-input=166, changed=True
+      right (1, 2): encoder-input=162, decoder-input=162, changed=False
+  Pass 1 (LSBC spread)
+    Order length: 130050
+    Embedded header size: 109
+    Prefix N requested: 10109
+    Encoder-prefix coordinates absent from decoder prefix: 1458
+    Full-order positions differing: 124082
+    First divergent index (zero-based): 0
+    Encoder coordinate: (np.int64(27), np.int64(14))
+    Decoder coordinate: (np.int64(227), np.int64(16))
+    LSBC-window neighbours around encoder coordinate (27, 14):
+      left (27, 13): encoder-input=158, decoder-input=158, changed=False
+      lower-left (28, 13): encoder-input=158, decoder-input=159, changed=True
+      below (28, 14): encoder-input=158, decoder-input=158, changed=False
+      lower-right (28, 15): encoder-input=158, decoder-input=158, changed=False
+      right (27, 15): encoder-input=158, decoder-input=158, changed=False
+
+### Lena.bmp - spread4
+  Pass 0 (spread4)
+    Order length: 130050
+    Embedded header size: 109
+    Prefix N requested: 10109
+    Encoder-prefix coordinates absent from decoder prefix: 0
+    Full-order positions differing: 0
+    First divergent index (zero-based): none
+    Encoder coordinate: None
+    Decoder coordinate: None
+    First-divergence neighbours: not applicable (orders match)
+  Pass 1 (spread4)
+    Order length: 130050
+    Embedded header size: 109
+    Prefix N requested: 10109
+    Encoder-prefix coordinates absent from decoder prefix: 0
+    Full-order positions differing: 0
+    First divergent index (zero-based): none
+    Encoder coordinate: None
+    Decoder coordinate: None
+    First-divergence neighbours: not applicable (orders match)
+
+### Barbara.bmp - LSBC mean
+  Pass 0 (LSBC mean)
+    Order length: 130050
+    Embedded header size: 109
+    Prefix N requested: 10109
+    Encoder-prefix coordinates absent from decoder prefix: 155
+    Full-order positions differing: 34704
+    First divergent index (zero-based): 0
+    Encoder coordinate: (np.int64(9), np.int64(493))
+    Decoder coordinate: (np.int64(28), np.int64(492))
+    LSBC-window neighbours around encoder coordinate (9, 493):
+      left (9, 492): encoder-input=23, decoder-input=23, changed=False
+      lower-left (10, 492): encoder-input=23, decoder-input=22, changed=True
+      below (10, 493): encoder-input=26, decoder-input=26, changed=False
+      lower-right (10, 494): encoder-input=24, decoder-input=24, changed=False
+      right (9, 494): encoder-input=23, decoder-input=23, changed=False
+  Pass 1 (LSBC mean)
+    Order length: 130050
+    Embedded header size: 109
+    Prefix N requested: 10109
+    Encoder-prefix coordinates absent from decoder prefix: 225
+    Full-order positions differing: 41937
+    First divergent index (zero-based): 0
+    Encoder coordinate: (np.int64(29), np.int64(492))
+    Decoder coordinate: (np.int64(31), np.int64(492))
+    LSBC-window neighbours around encoder coordinate (29, 492):
+      left (29, 491): encoder-input=17, decoder-input=17, changed=False
+      lower-left (30, 491): encoder-input=28, decoder-input=36, changed=True
+      below (30, 492): encoder-input=19, decoder-input=19, changed=False
+      lower-right (30, 493): encoder-input=27, decoder-input=33, changed=True
+      right (29, 493): encoder-input=22, decoder-input=22, changed=False
+
+### Barbara.bmp - LSBC spread
+  Pass 0 (LSBC spread)
+    Order length: 130050
+    Embedded header size: 109
+    Prefix N requested: 10109
+    Encoder-prefix coordinates absent from decoder prefix: 1790
+    Full-order positions differing: 106540
+    First divergent index (zero-based): 2
+    Encoder coordinate: (np.int64(4), np.int64(100))
+    Decoder coordinate: (np.int64(139), np.int64(105))
+    LSBC-window neighbours around encoder coordinate (4, 100):
+      left (4, 99): encoder-input=147, decoder-input=147, changed=False
+      lower-left (5, 99): encoder-input=147, decoder-input=146, changed=True
+      below (5, 100): encoder-input=147, decoder-input=147, changed=False
+      lower-right (5, 101): encoder-input=147, decoder-input=147, changed=False
+      right (4, 101): encoder-input=147, decoder-input=147, changed=False
+  Pass 1 (LSBC spread)
+    Order length: 130050
+    Embedded header size: 109
+    Prefix N requested: 10109
+    Encoder-prefix coordinates absent from decoder prefix: 1744
+    Full-order positions differing: 108819
+    First divergent index (zero-based): 4
+    Encoder coordinate: (np.int64(420), np.int64(317))
+    Decoder coordinate: (np.int64(296), np.int64(395))
+    LSBC-window neighbours around encoder coordinate (420, 317):
+      left (420, 316): encoder-input=31, decoder-input=31, changed=False
+      lower-left (421, 316): encoder-input=31, decoder-input=32, changed=True
+      below (421, 317): encoder-input=31, decoder-input=31, changed=False
+      lower-right (421, 318): encoder-input=31, decoder-input=31, changed=False
+      right (420, 318): encoder-input=31, decoder-input=31, changed=False
+
+### Barbara.bmp - spread4
+  Pass 0 (spread4)
+    Order length: 130050
+    Embedded header size: 109
+    Prefix N requested: 10109
+    Encoder-prefix coordinates absent from decoder prefix: 0
+    Full-order positions differing: 0
+    First divergent index (zero-based): none
+    Encoder coordinate: None
+    Decoder coordinate: None
+    First-divergence neighbours: not applicable (orders match)
+  Pass 1 (spread4)
+    Order length: 130050
+    Embedded header size: 109
+    Prefix N requested: 10109
+    Encoder-prefix coordinates absent from decoder prefix: 0
+    Full-order positions differing: 0
+    First divergent index (zero-based): none
+    Encoder coordinate: None
+    Decoder coordinate: None
+    First-divergence neighbours: not applicable (orders match)
+
+### Peppers.bmp - LSBC mean
+  Pass 0 (LSBC mean)
+    Order length: 130050
+    Embedded header size: 1479
+    Prefix N requested: 11479
+    Encoder-prefix coordinates absent from decoder prefix: 85
+    Full-order positions differing: 55919
+    First divergent index (zero-based): 0
+    Encoder coordinate: (np.int64(202), np.int64(26))
+    Decoder coordinate: (np.int64(428), np.int64(430))
+    LSBC-window neighbours around encoder coordinate (202, 26):
+      left (202, 25): encoder-input=4, decoder-input=4, changed=False
+      lower-left (203, 25): encoder-input=0, decoder-input=0, changed=False
+      below (203, 26): encoder-input=7, decoder-input=7, changed=False
+      lower-right (203, 27): encoder-input=6, decoder-input=7, changed=True
+      right (202, 27): encoder-input=4, decoder-input=4, changed=False
+  Pass 1 (LSBC mean)
+    Order length: 130050
+    Embedded header size: 2948
+    Prefix N requested: 12948
+    Encoder-prefix coordinates absent from decoder prefix: 161
+    Full-order positions differing: 79202
+    First divergent index (zero-based): 0
+    Encoder coordinate: (np.int64(201), np.int64(26))
+    Decoder coordinate: (np.int64(203), np.int64(26))
+    LSBC-window neighbours around encoder coordinate (201, 26):
+      left (201, 25): encoder-input=2, decoder-input=2, changed=False
+      lower-left (202, 25): encoder-input=4, decoder-input=6, changed=True
+      below (202, 26): encoder-input=7, decoder-input=7, changed=False
+      lower-right (202, 27): encoder-input=4, decoder-input=3, changed=True
+      right (201, 27): encoder-input=3, decoder-input=3, changed=False
+
+### Peppers.bmp - LSBC spread
+  Pass 0 (LSBC spread)
+    Order length: 130050
+    Embedded header size: 342
+    Prefix N requested: 10342
+    Encoder-prefix coordinates absent from decoder prefix: 1763
+    Full-order positions differing: 127669
+    First divergent index (zero-based): 0
+    Encoder coordinate: (np.int64(494), np.int64(24))
+    Decoder coordinate: (np.int64(498), np.int64(84))
+    LSBC-window neighbours around encoder coordinate (494, 24):
+      left (494, 23): encoder-input=196, decoder-input=196, changed=False
+      lower-left (495, 23): encoder-input=196, decoder-input=198, changed=True
+      below (495, 24): encoder-input=196, decoder-input=196, changed=False
+      lower-right (495, 25): encoder-input=196, decoder-input=196, changed=False
+      right (494, 25): encoder-input=196, decoder-input=196, changed=False
+  Pass 1 (LSBC spread)
+    Order length: 130050
+    Embedded header size: 342
+    Prefix N requested: 10342
+    Encoder-prefix coordinates absent from decoder prefix: 1500
+    Full-order positions differing: 128178
+    First divergent index (zero-based): 1
+    Encoder coordinate: (np.int64(206), np.int64(171))
+    Decoder coordinate: (np.int64(443), np.int64(34))
+    LSBC-window neighbours around encoder coordinate (206, 171):
+      left (206, 170): encoder-input=187, decoder-input=187, changed=False
+      lower-left (207, 170): encoder-input=187, decoder-input=187, changed=False
+      below (207, 171): encoder-input=187, decoder-input=187, changed=False
+      lower-right (207, 172): encoder-input=187, decoder-input=187, changed=False
+      right (206, 172): encoder-input=187, decoder-input=187, changed=False
+
+### Peppers.bmp - spread4
+  Pass 0 (spread4)
+    Order length: 130050
+    Embedded header size: 226
+    Prefix N requested: 10226
+    Encoder-prefix coordinates absent from decoder prefix: 0
+    Full-order positions differing: 0
+    First divergent index (zero-based): none
+    Encoder coordinate: None
+    Decoder coordinate: None
+    First-divergence neighbours: not applicable (orders match)
+  Pass 1 (spread4)
+    Order length: 130050
+    Embedded header size: 285
+    Prefix N requested: 10285
+    Encoder-prefix coordinates absent from decoder prefix: 0
+    Full-order positions differing: 0
+    First divergent index (zero-based): none
+    Encoder coordinate: None
+    Decoder coordinate: None
+    First-divergence neighbours: not applicable (orders match)
+
+### yacht.bmp - LSBC mean
+  Pass 0 (LSBC mean)
+    Order length: 130050
+    Embedded header size: 1865
+    Prefix N requested: 11865
+    Encoder-prefix coordinates absent from decoder prefix: 126
+    Full-order positions differing: 91692
+    First divergent index (zero-based): 7
+    Encoder coordinate: (np.int64(388), np.int64(464))
+    Decoder coordinate: (np.int64(97), np.int64(485))
+    LSBC-window neighbours around encoder coordinate (388, 464):
+      left (388, 463): encoder-input=3, decoder-input=3, changed=False
+      lower-left (389, 463): encoder-input=1, decoder-input=1, changed=False
+      below (389, 464): encoder-input=2, decoder-input=2, changed=False
+      lower-right (389, 465): encoder-input=2, decoder-input=3, changed=True
+      right (388, 465): encoder-input=6, decoder-input=6, changed=False
+  Pass 1 (LSBC mean)
+    Order length: 130050
+    Embedded header size: 2144
+    Prefix N requested: 12144
+    Encoder-prefix coordinates absent from decoder prefix: 175
+    Full-order positions differing: 96079
+    First divergent index (zero-based): 0
+    Encoder coordinate: (np.int64(351), np.int64(90))
+    Decoder coordinate: (np.int64(350), np.int64(87))
+    LSBC-window neighbours around encoder coordinate (351, 90):
+      left (351, 89): encoder-input=0, decoder-input=0, changed=False
+      lower-left (352, 89): encoder-input=2, decoder-input=1, changed=True
+      below (352, 90): encoder-input=0, decoder-input=0, changed=False
+      lower-right (352, 91): encoder-input=0, decoder-input=2, changed=True
+      right (351, 91): encoder-input=7, decoder-input=7, changed=False
+
+### yacht.bmp - LSBC spread
+  Pass 0 (LSBC spread)
+    Order length: 130050
+    Embedded header size: 128
+    Prefix N requested: 10128
+    Encoder-prefix coordinates absent from decoder prefix: 1916
+    Full-order positions differing: 117571
+    First divergent index (zero-based): 3
+    Encoder coordinate: (np.int64(20), np.int64(32))
+    Decoder coordinate: (np.int64(266), np.int64(50))
+    LSBC-window neighbours around encoder coordinate (20, 32):
+      left (20, 31): encoder-input=99, decoder-input=99, changed=False
+      lower-left (21, 31): encoder-input=99, decoder-input=100, changed=True
+      below (21, 32): encoder-input=99, decoder-input=99, changed=False
+      lower-right (21, 33): encoder-input=99, decoder-input=100, changed=True
+      right (20, 33): encoder-input=99, decoder-input=99, changed=False
+  Pass 1 (LSBC spread)
+    Order length: 130050
+    Embedded header size: 128
+    Prefix N requested: 10128
+    Encoder-prefix coordinates absent from decoder prefix: 1695
+    Full-order positions differing: 117460
+    First divergent index (zero-based): 3
+    Encoder coordinate: (np.int64(214), np.int64(87))
+    Decoder coordinate: (np.int64(209), np.int64(96))
+    LSBC-window neighbours around encoder coordinate (214, 87):
+      left (214, 86): encoder-input=193, decoder-input=193, changed=False
+      lower-left (215, 86): encoder-input=193, decoder-input=193, changed=False
+      below (215, 87): encoder-input=193, decoder-input=193, changed=False
+      lower-right (215, 88): encoder-input=193, decoder-input=194, changed=True
+      right (214, 88): encoder-input=193, decoder-input=193, changed=False
+
+### yacht.bmp - spread4
+  Pass 0 (spread4)
+    Order length: 130050
+    Embedded header size: 129
+    Prefix N requested: 10129
+    Encoder-prefix coordinates absent from decoder prefix: 0
+    Full-order positions differing: 0
+    First divergent index (zero-based): none
+    Encoder coordinate: None
+    Decoder coordinate: None
+    First-divergence neighbours: not applicable (orders match)
+  Pass 1 (spread4)
+    Order length: 130050
+    Embedded header size: 146
+    Prefix N requested: 10146
+    Encoder-prefix coordinates absent from decoder prefix: 0
+    Full-order positions differing: 0
+    First divergent index (zero-based): none
+    Encoder coordinate: None
+    Decoder coordinate: None
+    First-divergence neighbours: not applicable (orders match)
