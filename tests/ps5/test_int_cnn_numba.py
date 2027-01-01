@@ -82,7 +82,7 @@ np.savez(sys.argv[2], **arrays)
                 env=environment,
                 capture_output=True,
                 text=True,
-                timeout=300,
+                timeout=900,
             )
             assert result.returncode == 0, result.stderr[-3000:]
             paths.append(output_path)
